@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import {
   ArrowRight,
+  Camera,
   Clock,
   Cpu,
   KeyRound,
@@ -159,10 +160,10 @@ export default function SetupView({
             </div>
           </div>
 
-          <div className="grid grid-cols-1 gap-4 border-t border-white/10 pt-4 sm:grid-cols-3">
-            <div className="space-y-1.5">
+          <div className="grid grid-cols-1 gap-4 border-t border-white/10 pt-4 sm:grid-cols-12">
+            <div className="space-y-1.5 sm:col-span-5">
               <span className="text-xs font-medium text-slate-300">Difficulty</span>
-              <div className="flex flex-wrap gap-1.5">
+              <div className="flex flex-nowrap gap-1">
                 {[
                   { id: 'all', label: 'Mixed' },
                   { id: 'entry', label: 'Entry' },
@@ -173,7 +174,7 @@ export default function SetupView({
                     key={lvl.id}
                     type="button"
                     onClick={() => updateField('difficulty', lvl.id)}
-                    className={`rounded-lg px-2.5 py-1.5 text-xs font-medium transition ${
+                    className={`rounded-lg px-2 py-1.5 text-xs font-medium whitespace-nowrap transition ${
                       config.difficulty === lvl.id
                         ? 'bg-sky-500/25 text-sky-200 ring-1 ring-sky-400/50'
                         : 'bg-white/[0.05] text-slate-400 hover:text-white'
@@ -185,7 +186,7 @@ export default function SetupView({
               </div>
             </div>
 
-            <div className="space-y-1.5">
+            <div className="space-y-1.5 sm:col-span-4">
               <span className="text-xs font-medium text-slate-300">Prompt Count</span>
               <div className="flex gap-1.5">
                 {[3, 5, 8].map((count) => (
@@ -193,7 +194,7 @@ export default function SetupView({
                     key={count}
                     type="button"
                     onClick={() => updateField('question_count', count)}
-                    className={`flex-1 rounded-lg py-1.5 text-xs font-medium transition ${
+                    className={`flex-1 rounded-lg py-1.5 text-xs font-medium whitespace-nowrap transition ${
                       config.question_count === count
                         ? 'bg-sky-500/25 text-sky-200 ring-1 ring-sky-400/50'
                         : 'bg-white/[0.05] text-slate-400 hover:text-white'
@@ -205,12 +206,12 @@ export default function SetupView({
               </div>
             </div>
 
-            <div className="space-y-1.5">
+            <div className="space-y-1.5 sm:col-span-3">
               <span className="flex items-center gap-1 text-xs font-medium text-slate-300">
                 <Clock className="h-3 w-3 text-sky-400" />
-                Round Timer
+                Timer
               </span>
-              <div className="flex gap-1.5">
+              <div className="flex gap-1">
                 {[
                   { val: 0, label: 'Off' },
                   { val: 15, label: '15m' },
@@ -220,7 +221,7 @@ export default function SetupView({
                     key={t.val}
                     type="button"
                     onClick={() => updateField('timer_minutes', t.val)}
-                    className={`flex-1 rounded-lg py-1.5 text-xs font-medium transition ${
+                    className={`flex-1 rounded-lg py-1.5 text-xs font-medium whitespace-nowrap transition ${
                       config.timer_minutes === t.val
                         ? 'bg-sky-500/25 text-sky-200 ring-1 ring-sky-400/50'
                         : 'bg-white/[0.05] text-slate-400 hover:text-white'
@@ -264,6 +265,35 @@ export default function SetupView({
                 className="w-full resize-none rounded-xl border border-white/10 bg-slate-950/60 p-3 text-xs leading-relaxed text-slate-100 placeholder-slate-500 outline-none transition focus:border-sky-400/60"
               />
             </label>
+
+            <div className="rounded-xl border border-white/10 bg-white/[0.03] p-3">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Camera className="h-4 w-4 text-sky-400" />
+                  <div>
+                    <div className="text-xs font-medium text-slate-200">
+                      AI Proctored Camera &amp; Posture Coach
+                    </div>
+                    <p className="text-[10px] text-slate-400">
+                      On-device posture, eye-level framing &amp; tab-focus check
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={Boolean(config.proctored_mode)}
+                  onClick={() => updateField('proctored_mode', !config.proctored_mode)}
+                  className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold transition ${
+                    config.proctored_mode
+                      ? 'bg-sky-500/25 text-sky-200 ring-1 ring-sky-400/50'
+                      : 'bg-white/[0.06] text-slate-400 hover:text-white'
+                  }`}
+                >
+                  {config.proctored_mode ? 'Enabled' : 'Enable'}
+                </button>
+              </div>
+            </div>
 
             <div className="rounded-xl border border-white/10 bg-white/[0.03] p-3">
               <button

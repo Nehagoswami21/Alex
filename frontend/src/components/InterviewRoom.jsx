@@ -16,6 +16,7 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
+import CameraProctorPanel from './CameraProctorPanel';
 
 function ScoreBar({ label, value }) {
   return (
@@ -58,6 +59,10 @@ export default function InterviewRoom({
   onFinish,
   completing,
   secondsLeft,
+  telemetry,
+  onProctorSample,
+  onTabSwitch,
+  onCameraStateChange,
 }) {
   const [composerTab, setComposerTab] = useState('answer');
   const [showHint, setShowHint] = useState(false);
@@ -186,6 +191,15 @@ export default function InterviewRoom({
           </button>
         </div>
       </div>
+
+      <CameraProctorPanel
+        proctoredMode={Boolean(session?.proctored_mode)}
+        speaking={speaking}
+        telemetry={telemetry}
+        onSample={onProctorSample}
+        onTabSwitch={onTabSwitch}
+        onCameraStateChange={onCameraStateChange}
+      />
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         <div className="space-y-5 lg:col-span-7">

@@ -1,10 +1,11 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import Navbar from './components/Navbar';
 import SetupView from './components/SetupView';
 import InterviewRoom from './components/InterviewRoom';
 import ReportCardView from './components/ReportCardView';
 import AnalyticsView from './components/AnalyticsView';
 import { alexApi } from './services/alexApi';
+import { buildProctoringReport } from './utils/postureAnalyzer';
 
 const DEFAULT_CONFIG = {
   candidate_name: '',
@@ -13,6 +14,7 @@ const DEFAULT_CONFIG = {
   difficulty: 'all',
   question_count: 5,
   timer_minutes: 0,
+  proctored_mode: true,
   job_description: '',
   resume_text: '',
 };
@@ -45,6 +47,9 @@ export default function App() {
   const [completing, setCompleting] = useState(false);
   const [evalError, setEvalError] = useState('');
   const [secondsLeft, setSecondsLeft] = useState(null);
+
+  const proctorSamplesRef = useRef([]);
+  const [telemetry, setTelemetry] = useState({ tabSwitches: 0, cameraUsed: false });
 
   const refreshPersistence = useCallback(async () => {
     const [list, stats] = await Promise.all([alexApi.listSessions(), alexApi.getAnalytics()]);
@@ -83,6 +88,23 @@ export default function App() {
     }));
   };
 
+  const handleProctorSample = useCallback((reading) => {
+    proctorSamplesRef.current.push(reading);
+    if (proctorSamplesRef.current.length > 240) {
+      proctorSamplesRef.current = proctorSamplesRef.current.slice(-240);
+    }
+  }, []);
+
+  const handleTabSwitch = useCallback(() => {
+    setTelemetry((prev) => ({ ...prev, tabSwitches: prev.tabSwitches + 1 }));
+  }, []);
+
+  const handleCameraStateChange = useCallback((active) => {
+    if (active) {
+      setTelemetry((prev) => ({ ...prev, cameraUsed: true }));
+    }
+  }, []);
+
   const handleStartSession = async () => {
     setStarting(true);
     setEvalError('');
@@ -92,6 +114,8 @@ export default function App() {
         language,
         focus_concepts: focusConcepts,
       });
+      proctorSamplesRef.current = [];
+      setTelemetry({ tabSwitches: 0, cameraUsed: false });
       setSession(created);
       setCurrentIndex(0);
       setDrafts({});
@@ -132,7 +156,13 @@ export default function App() {
     if (!session) return;
     setCompleting(true);
     try {
-      const generated = await alexApi.completeSession(session);
+      const proctoringSummary = buildProctoringReport({
+        samples: proctorSamplesRef.current,
+        tabSwitches: telemetry.tabSwitches,
+        cameraEnabled: telemetry.cameraUsed,
+        proctoredMode: Boolean(session.proctored_mode),
+      });
+      const generated = await alexApi.completeSession(session, proctoringSummary);
       setReport(generated);
       setActiveView('report');
       await refreshPersistence();
@@ -215,6 +245,10 @@ export default function App() {
             onFinish={handleFinishSession}
             completing={completing}
             secondsLeft={secondsLeft}
+            telemetry={telemetry}
+            onProctorSample={handleProctorSample}
+            onTabSwitch={handleTabSwitch}
+            onCameraStateChange={handleCameraStateChange}
           />
         )}
 

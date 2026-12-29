@@ -26,11 +26,13 @@ def test_end_to_end_interview_lifecycle(tmp_path, monkeypatch):
             "difficulty": "all",
             "question_count": 3,
             "job_description": "PostgreSQL indexing and idempotent REST APIs",
+            "proctored_mode": True,
         },
     )
     assert s.status_code == 201
     session_data = s.json()
     session_id = session_data["session_id"]
+    assert session_data["proctored_mode"] is True
     assert len(session_data["questions"]) == 3
 
     ans = client.post(
@@ -50,10 +52,23 @@ def test_end_to_end_interview_lifecycle(tmp_path, monkeypatch):
     assert ev["overall_score"] >= 65
     assert ev["grade"] in ("S", "A", "B")
 
-    completed = client.post(f"/api/sessions/{session_id}/complete")
+    completed = client.post(
+        f"/api/sessions/{session_id}/complete",
+        json={
+            "proctoring_summary": {
+                "camera_enabled": True,
+                "posture_score": 88,
+                "framing_score": 84,
+                "lighting_score": 82,
+                "focus_score": 96,
+                "tab_switches": 0,
+            }
+        },
+    )
     assert completed.status_code == 200
     report = completed.json()
     assert report["session"]["status"] == "completed"
+    assert report["proctoring"]["posture_score"] == 88
     assert report["verdict"] in ("Strong Hire", "Hire", "Lean Hire", "Needs Practice")
     assert len(report["answers"]) == 1
 

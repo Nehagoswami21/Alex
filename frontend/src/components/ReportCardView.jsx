@@ -1,8 +1,11 @@
 import React, { useState } from 'react';
 import {
+  AlertTriangle,
   Award,
   BarChart3,
   BookOpen,
+  Camera,
+  CheckCircle2,
   ChevronDown,
   ChevronUp,
   Download,
@@ -189,6 +192,93 @@ export default function ReportCardView({
           </div>
         )}
       </section>
+
+      {report.proctoring && (
+        <section className="spatial-glass space-y-4 rounded-2xl p-6">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="flex items-center gap-2 text-sm font-semibold text-white">
+                <Camera className="h-4 w-4 text-sky-400" />
+                <span>Live Presence, Posture &amp; Interview Etiquette Coach</span>
+              </h2>
+              <p className="mt-0.5 text-xs text-slate-400">
+                On-device framing, sitting posture, lighting &amp; window-focus coaching from your session.
+              </p>
+            </div>
+            <span className="rounded-full border border-white/10 bg-white/[0.05] px-3 py-1 text-[11px] text-slate-300">
+              {report.proctoring.camera_enabled
+                ? `${report.proctoring.sample_count} on-device posture frames analyzed`
+                : 'Checklist & Window-Focus Telemetry'}
+            </span>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            {[
+              {
+                label: 'Posture Alignment',
+                val:
+                  report.proctoring.posture_score !== null &&
+                  report.proctoring.posture_score !== undefined
+                    ? `${report.proctoring.posture_score}%`
+                    : 'Not Captured',
+              },
+              {
+                label: 'Camera Framing',
+                val:
+                  report.proctoring.framing_score !== null &&
+                  report.proctoring.framing_score !== undefined
+                    ? `${report.proctoring.framing_score}%`
+                    : 'Not Captured',
+              },
+              {
+                label: 'Lighting Quality',
+                val:
+                  report.proctoring.lighting_score !== null &&
+                  report.proctoring.lighting_score !== undefined
+                    ? `${report.proctoring.lighting_score}%`
+                    : 'Not Captured',
+              },
+              {
+                label: 'Window Focus',
+                val: `${report.proctoring.focus_score ?? 100}% (${report.proctoring.tab_switches ?? 0} leaves)`,
+              },
+            ].map((m) => (
+              <div
+                key={m.label}
+                className="rounded-xl border border-white/10 bg-white/[0.03] px-3.5 py-2.5"
+              >
+                <div className="text-[11px] text-slate-400">{m.label}</div>
+                <div className="mt-1 font-mono text-sm font-semibold text-white">{m.val}</div>
+              </div>
+            ))}
+          </div>
+
+          {report.proctoring.suggestions?.length > 0 && (
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+              {report.proctoring.suggestions.map((tip, idx) => (
+                <div
+                  key={idx}
+                  className={`flex items-start gap-2.5 rounded-xl border p-3 text-xs ${
+                    tip.severity === 'good'
+                      ? 'border-emerald-400/25 bg-emerald-500/10 text-emerald-100'
+                      : 'border-amber-400/25 bg-amber-500/10 text-amber-100'
+                  }`}
+                >
+                  {tip.severity === 'good' ? (
+                    <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
+                  ) : (
+                    <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
+                  )}
+                  <div>
+                    <div className="font-semibold text-white">{tip.title}</div>
+                    <p className="mt-0.5 leading-relaxed text-slate-300">{tip.detail}</p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
 
       <section className="spatial-glass space-y-3 rounded-2xl p-6">
         <h2 className="text-sm font-semibold text-white">

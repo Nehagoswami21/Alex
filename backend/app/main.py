@@ -32,6 +32,11 @@ class SessionCreate(BaseModel):
     question_count: int = Field(default=3, ge=1, le=10)
     job_description: str = Field(default="")
     resume_text: str = Field(default="")
+    proctored_mode: bool = Field(default=False)
+
+
+class SessionComplete(BaseModel):
+    proctoring_summary: dict = Field(default_factory=dict)
 
 
 class AnswerSubmit(BaseModel):
@@ -72,9 +77,9 @@ def create_session(payload: SessionCreate):
             """
             INSERT INTO interview_sessions (
                 candidate_name, role_title, track, difficulty, language,
-                question_count, job_description, resume_text, question_ids
+                question_count, job_description, resume_text, question_ids, proctored_mode
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 payload.candidate_name.strip(),
@@ -86,6 +91,7 @@ def create_session(payload: SessionCreate):
                 payload.job_description,
                 payload.resume_text,
                 json.dumps(q_ids),
+                1 if payload.proctored_mode else 0,
             ),
         )
         conn.commit()
@@ -98,6 +104,7 @@ def create_session(payload: SessionCreate):
         "track": track,
         "difficulty": payload.difficulty,
         "language": payload.language,
+        "proctored_mode": payload.proctored_mode,
         "status": "in_progress",
         "questions": questions,
     }
@@ -169,7 +176,8 @@ def submit_answer(
 
 
 @app.post("/api/sessions/{session_id}/complete")
-def complete_session(session_id: int):
+def complete_session(session_id: int, payload: Optional[SessionComplete] = None):
+    proctoring_json = json.dumps(payload.proctoring_summary if payload else {})
     with get_conn() as conn:
         session = conn.execute(
             "SELECT * FROM interview_sessions WHERE id = ?", (session_id,)
@@ -177,8 +185,8 @@ def complete_session(session_id: int):
         if not session:
             raise HTTPException(status_code=404, detail="Interview session not found")
         conn.execute(
-            "UPDATE interview_sessions SET status = 'completed' WHERE id = ?",
-            (session_id,),
+            "UPDATE interview_sessions SET status = 'completed', proctoring_summary = ? WHERE id = ?",
+            (proctoring_json, session_id),
         )
         conn.commit()
     return get_session_report(session_id)
@@ -216,16 +224,21 @@ def get_session_report(session_id: int):
         "clarity_score": round(sum(a["clarity_score"] for a in parsed_answers) / len(parsed_answers), 1) if parsed_answers else 0,
         "edge_cases_score": round(sum(a["edge_cases_score"] for a in parsed_answers) / len(parsed_answers), 1) if parsed_answers else 0,
     }
-    weak_topics = [k for k, _ in sorted(missed_freq.items(), key=lambda kv: (-kv[1], kv[0]))[:6]]
+    weak_topics = [
+        {"concept": k, "mentions": v}
+        for k, v in sorted(missed_freq.items(), key=lambda kv: (-kv[1], kv[0]))[:8]
+    ]
     verdict = compute_verdict(avg_score, len(parsed_answers))
+    proctoring_summary = json.loads(session["proctoring_summary"] or "{}")
 
     return {
-        "session": {**dict(session), "question_ids": q_ids},
+        "session": {**dict(session), "question_ids": q_ids, "proctored_mode": bool(session["proctored_mode"])},
         "questions": questions,
         "answers": parsed_answers,
         "average_score": avg_score,
         "axes": axes,
         "weak_topics": weak_topics,
+        "proctoring": proctoring_summary,
         **verdict,
     }
 

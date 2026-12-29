@@ -19,6 +19,8 @@ describe('Alex v2 End-to-End Interview Studio', () => {
 
     await waitFor(() => {
       expect(screen.getByText(/Prompt 1 of 3/i)).toBeInTheDocument();
+      expect(screen.getByText(/Alex Live Interviewer/i)).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /Turn On Camera/i })).toBeInTheDocument();
     });
 
     const evalBtn = screen.getByRole('button', { name: /Evaluate Answer/i });
@@ -47,6 +49,7 @@ describe('Alex v2 End-to-End Interview Studio', () => {
       expect(screen.getByLabelText(/4-Axis Engineering Rubric Radar Chart/i)).toBeInTheDocument();
       expect(screen.getByLabelText(/Per-Question Score Breakdown Chart/i)).toBeInTheDocument();
       expect(screen.getByLabelText(/Concept Mastery Donut Chart/i)).toBeInTheDocument();
+      expect(screen.getByText(/Live Presence, Posture & Interview Etiquette Coach/i)).toBeInTheDocument();
     });
 
     fireEvent.click(screen.getByRole('button', { name: /Analytics/i }));

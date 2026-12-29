@@ -26,11 +26,18 @@ def init_db() -> None:
                 job_description TEXT DEFAULT '',
                 resume_text TEXT DEFAULT '',
                 question_ids TEXT DEFAULT '[]',
+                proctored_mode INTEGER DEFAULT 0,
+                proctoring_summary TEXT DEFAULT '{}',
                 status TEXT DEFAULT 'in_progress',
                 created_at TEXT DEFAULT CURRENT_TIMESTAMP
             )
             """
         )
+        cols = {row[1] for row in conn.execute("PRAGMA table_info(interview_sessions)").fetchall()}
+        if "proctored_mode" not in cols:
+            conn.execute("ALTER TABLE interview_sessions ADD COLUMN proctored_mode INTEGER DEFAULT 0")
+        if "proctoring_summary" not in cols:
+            conn.execute("ALTER TABLE interview_sessions ADD COLUMN proctoring_summary TEXT DEFAULT '{}'")
         conn.execute(
             """
             CREATE TABLE IF NOT EXISTS interview_answers (

@@ -177,6 +177,7 @@ function buildLocalReport(session) {
       difficulty: session.difficulty,
       language: session.language,
       question_count: session.question_count,
+      proctored_mode: Boolean(session.proctored_mode),
       status: session.status,
       created_at: session.created_at,
     },
@@ -185,6 +186,7 @@ function buildLocalReport(session) {
     average_score,
     axes,
     weak_topics,
+    proctoring: session.proctoring_summary || null,
     verdict,
     summary,
   };
@@ -235,6 +237,7 @@ export const alexApi = {
       job_description: payload.job_description || '',
       resume_text: payload.resume_text || '',
       focus_concepts: payload.focus_concepts || [],
+      proctored_mode: Boolean(payload.proctored_mode),
     };
 
     if (await isBackendAvailable()) {
@@ -370,10 +373,12 @@ export const alexApi = {
     return result;
   },
 
-  async completeSession(session) {
+  async completeSession(session, proctoringSummary = null) {
     if (session?.source_mode === 'backend') {
       const res = await fetch(`${API_BASE}/api/sessions/${session.session_id}/complete`, {
         method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ proctoring_summary: proctoringSummary || {} }),
       });
       if (res.ok) return await res.json();
     }
@@ -381,11 +386,19 @@ export const alexApi = {
     const sessions = readLocalSessions();
     const idx = sessions.findIndex((s) => s.id === session.session_id);
     if (idx !== -1) {
-      sessions[idx] = { ...sessions[idx], status: 'completed' };
+      sessions[idx] = {
+        ...sessions[idx],
+        status: 'completed',
+        proctoring_summary: proctoringSummary || sessions[idx].proctoring_summary || null,
+      };
       writeLocalSessions(sessions);
       return buildLocalReport(sessions[idx]);
     }
-    return buildLocalReport({ ...session, status: 'completed' });
+    return buildLocalReport({
+      ...session,
+      status: 'completed',
+      proctoring_summary: proctoringSummary,
+    });
   },
 
   async getSessionReport(sessionId) {
@@ -478,6 +491,21 @@ export const alexApi = {
       `- **Verdict:** ${report.verdict} (${report.average_score}%)`,
       `- **Date:** ${new Date(report.session.created_at).toLocaleString()}`,
       '',
+      ...(report.proctoring
+        ? [
+            '## Camera Posture & Proctoring Coach',
+            `- Camera Active: ${report.proctoring.camera_enabled ? 'Yes' : 'Checklist Only'} | Window Focus: ${report.proctoring.focus_score}% (${report.proctoring.tab_switches} tab switches)`,
+            ...(report.proctoring.camera_enabled
+              ? [
+                  `- Posture Alignment: ${report.proctoring.posture_score}% | Framing: ${report.proctoring.framing_score}% | Lighting: ${report.proctoring.lighting_score}%`,
+                ]
+              : []),
+            ...(report.proctoring.suggestions || []).map(
+              (s) => `- **${s.title}:** ${s.detail}`
+            ),
+            '',
+          ]
+        : []),
       '## 4-Axis Rubric Scores',
       `- Concept Accuracy: ${report.axes.accuracy_score}%`,
       `- Depth & Trade-offs: ${report.axes.depth_score}%`,
