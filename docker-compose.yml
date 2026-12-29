@@ -1,0 +1,12 @@
+services:
+  backend:
+    build: ./backend
+    ports:
+      - "8000:8000"
+    environment:
+      - ALEX_DB_PATH=/app/data/alex_studio.db
+    volumes:
+      - alex_data:/app/data
+
+volumes:
+  alex_data:

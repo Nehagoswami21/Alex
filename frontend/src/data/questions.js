@@ -1,0 +1,98 @@
+export const TRACKS = [
+  { id: 'backend', label: 'Backend (Python / FastAPI)' },
+  { id: 'fullstack', label: 'Full-Stack (React / APIs)' },
+  { id: 'system_design', label: 'System Design & Scale' },
+  { id: 'ai_ml', label: 'AI / ML & RAG' },
+];
+
+export const QUESTION_BANK = {
+  backend: [
+    {
+      id: 'be-1',
+      difficulty: 'entry',
+      prompt: 'How do you design idempotent REST endpoints and prevent duplicate writes under network retries?',
+      prompt_ja: 'ネットワーク再試行時に重複書き込みを防ぐための冪等なREST API設計について説明してください。',
+      concepts: ['idempotency key', 'unique constraint', 'http', 'put', 'post', 'transaction', 'retry', 'status code'],
+      sample_answer: 'Require an Idempotency-Key header stored with a unique DB constraint alongside the request hash inside a database transaction. Replayed retries return the original stored response instead of creating duplicate records, while PUT/DELETE remain naturally idempotent.',
+      follow_up: 'Where would you expire old idempotency keys and how would you handle concurrent requests with the same key?',
+    },
+    {
+      id: 'be-2',
+      difficulty: 'mid',
+      prompt: 'Explain how JWT authentication with Role-Based Access Control (RBAC) works in FastAPI, and how you handle token expiry or revocation.',
+      prompt_ja: 'FastAPIにおけるJWT認証とロールベースアクセス制御（RBAC）、およびトークンの失効処理について説明してください。',
+      concepts: ['jwt', 'bearer', 'signature', 'expiration', 'refresh token', 'rbac', 'dependency', '403', '401'],
+      sample_answer: 'Issue short-lived signed JWT access tokens containing user ID, role, and exp claim. Validate tokens in FastAPI Depends() dependencies, return 401 on invalid/expired tokens and 403 on insufficient role permissions, and pair with rotating refresh tokens or a Redis revocation denylist.',
+      follow_up: 'Why should sensitive PII never be placed inside a JWT payload even when signed?',
+    },
+    {
+      id: 'be-3',
+      difficulty: 'senior',
+      prompt: 'A PostgreSQL query backing your core API degraded from 12ms to 1.8s in production. Walk through your debugging and indexing strategy.',
+      prompt_ja: '本番環境のPostgreSQLクエリが12msから1.8秒へ悪化した場合の調査手順とインデックス戦略を説明してください。',
+      concepts: ['explain analyze', 'index', 'seq scan', 'n+1', 'connection pool', 'composite index', 'pagination', 'cache'],
+      sample_answer: 'Run EXPLAIN (ANALYZE, BUFFERS) to inspect sequential scans vs index scans, check N+1 ORM queries, verify selectivity for composite B-Tree indexes matching WHERE/ORDER BY order, switch offset pagination to keyset pagination, and verify connection pool saturation.',
+      follow_up: 'When can adding an extra index hurt write throughput?',
+    },
+  ],
+  fullstack: [
+    {
+      id: 'fs-1',
+      difficulty: 'entry',
+      prompt: 'How do you diagnose and resolve CORS failures between a Vercel React frontend and a FastAPI backend?',
+      prompt_ja: 'VercelのReactフロントエンドとFastAPIバックエンド間のCORSエラーをどのように調査・解決しますか？',
+      concepts: ['cors', 'preflight', 'options', 'access-control-allow-origin', 'credentials', 'middleware', 'wildcard'],
+      sample_answer: 'Inspect preflight OPTIONS responses and headers in DevTools. Configure FastAPI CORSMiddleware with explicit allowed origins (avoiding "*" when allow_credentials=True) and ensure global exception handlers also attach CORS headers so 500 errors are not masked as CORS blocks.',
+      follow_up: 'Why do unhandled 500 responses sometimes show up as CORS errors in Chrome?',
+    },
+    {
+      id: 'fs-2',
+      difficulty: 'mid',
+      prompt: 'Compare WebSockets vs Server-Sent Events (SSE) for real-time AI token streaming and live notifications.',
+      prompt_ja: 'AIトークンストリーミングやライブ通知におけるWebSocketとServer-Sent Events (SSE) の違いを説明してください。',
+      concepts: ['sse', 'websocket', 'unidirectional', 'bidirectional', 'http', 'reconnect', 'streaming'],
+      sample_answer: 'SSE runs over standard HTTP with automatic browser reconnection and lower proxy friction, ideal for unidirectional server-to-client LLM token streams. WebSockets open a full-duplex TCP connection needed when clients also push high-frequency real-time events.',
+      follow_up: 'How do you authenticate an EventSource/SSE request cleanly?',
+    },
+  ],
+  system_design: [
+    {
+      id: 'sd-1',
+      difficulty: 'mid',
+      prompt: 'Design a reliable webhook delivery system with retries, exponential backoff, and a dead-letter queue.',
+      prompt_ja: '指数バックオフによる再試行とデッドレターキューを備えた高信頼なWebhook配信システムを設計してください。',
+      concepts: ['queue', 'retry', 'exponential backoff', 'jitter', 'dead-letter', 'hmac', 'signature', 'timeout', 'idempotent'],
+      sample_answer: 'Enqueue events atomically, dispatch via async workers with strict HTTP timeouts, sign payloads with HMAC-SHA256 headers, retry transient 5xx/timeouts using exponential backoff + jitter, and route exhausted deliveries to a dead-letter queue with manual replay.',
+      follow_up: 'Why is random jitter critical during exponential backoff?',
+    },
+    {
+      id: 'sd-2',
+      difficulty: 'senior',
+      prompt: 'Design a rate-limited multi-tenant AI API gateway that prevents noisy neighbors without adding heavy latency.',
+      prompt_ja: '低遅延を維持しつつマルチテナントの過剰利用を防ぐAPIレート制限ゲートウェイを設計してください。',
+      concepts: ['token bucket', 'sliding window', 'redis', 'atomic', 'lua', '429', 'retry-after', 'quota'],
+      sample_answer: 'Implement a Token Bucket or Sliding Window Counter in Redis using atomic Lua scripts keyed by tenant/IP, return HTTP 429 with Retry-After headers when exhausted, enforce per-tier token budgets, and fail-open/degrade gracefully if cache is briefly unreachable.',
+      follow_up: 'Compare Fixed Window vs Sliding Window counters under burst traffic at minute boundaries.',
+    },
+  ],
+  ai_ml: [
+    {
+      id: 'ai-1',
+      difficulty: 'entry',
+      prompt: 'How do you structure a Retrieval-Augmented Generation (RAG) pipeline and evaluate whether hallucinations are dropping?',
+      prompt_ja: 'RAGパイプラインの設計方法と、ハルシネーション低減の評価手法について説明してください。',
+      concepts: ['chunking', 'embedding', 'vector', 'retrieval', 'top-k', 'grounding', 'citation', 'evaluation', 'overlap'],
+      sample_answer: 'Split documents with semantic overlap, embed and index chunks with metadata filters, retrieve top-k (optionally rerank), instruct the LLM to cite retrieved context and abstain when evidence is absent, and measure faithfulness + context recall against a golden eval set.',
+      follow_up: 'What happens if chunk size is too small vs too large?',
+    },
+    {
+      id: 'ai-2',
+      difficulty: 'mid',
+      prompt: 'How do you enforce reliable JSON outputs and zero-crash fallbacks when integrating external LLM APIs in production?',
+      prompt_ja: '本番環境で外部LLM APIを統合する際、安定したJSON出力とフォールバック処理をどう実装しますか？',
+      concepts: ['schema', 'pydantic', 'response_mime_type', 'timeout', 'fallback', '429', 'validation', 'deterministic'],
+      sample_answer: 'Pass structured response_mime_type constraints, strip markdown fences defensively, validate against Pydantic schemas, enforce strict timeouts, pass keys in headers (not query URLs), and surface explicit errors or deterministic local rule fallbacks on 429/timeout.',
+      follow_up: 'Why should API keys be passed in headers like x-goog-api-key rather than URL query parameters?',
+    },
+  ],
+};
