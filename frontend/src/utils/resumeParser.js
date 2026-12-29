@@ -49,10 +49,26 @@ export async function extractTextFromResumeFile(file) {
     for (let i = 1; i <= maxPages; i++) {
       const page = await pdf.getPage(i);
       const content = await page.getTextContent();
-      const strings = content.items.map((item) => item.str || '');
-      pages.push(strings.join(' '));
+      let pageLines = '';
+      let lastY = null;
+      for (const item of content.items) {
+        const y = item.transform ? Math.round(item.transform[5]) : null;
+        if (lastY !== null && y !== null && Math.abs(y - lastY) > 3) {
+          pageLines += '\n';
+        } else if (pageLines && !pageLines.endsWith('\n') && !pageLines.endsWith(' ')) {
+          pageLines += ' ';
+        }
+        pageLines += item.str || '';
+        if (item.hasEOL) pageLines += '\n';
+        if (y !== null && (item.str || '').trim()) lastY = y;
+      }
+      pages.push(pageLines);
     }
-    const combined = pages.join('\n').replace(/[ \t]{2,}/g, ' ').trim();
+    const combined = pages
+      .join('\n')
+      .replace(/[ \t]{2,}/g, ' ')
+      .replace(/\n{3,}/g, '\n\n')
+      .trim();
     if (!combined) {
       throw new Error('Could not extract selectable text from this PDF (scanned image PDFs need OCR). Paste your resume highlights below instead.');
     }
@@ -69,9 +85,16 @@ function extractCandidateName(rawText) {
     .filter(Boolean);
 
   for (const line of lines.slice(0, 6)) {
-    if (/@|http|github|linkedin|\d{5,}|resume|curriculum/i.test(line)) continue;
-    const clean = line.replace(/[|•·].*$/, '').trim();
-    if (clean.length >= 3 && clean.length <= 42 && /^[a-zA-Z\s.]+$/.test(clean)) {
+    if (/^(resume|curriculum)/i.test(line)) continue;
+    const clean = line.split(/[|•·@,]/)[0].trim();
+    const words = clean.split(/\s+/).filter(Boolean);
+    if (
+      words.length >= 2 &&
+      words.length <= 4 &&
+      clean.length >= 5 &&
+      clean.length <= 42 &&
+      /^[a-zA-Z\s.]+$/.test(clean)
+    ) {
       return clean;
     }
   }
@@ -87,10 +110,10 @@ function extractProjectsAndExperience(rawText) {
   const lines = normalized
     .split('\n')
     .map((l) => l.trim())
-    .filter((l) => l.length >= 12 && l.length <= 160);
+    .filter((l) => l.length >= 12 && l.length <= 180);
 
-  const projectHints = /(built|developed|designed|created|engineered|intern|platform|portal|suite|dashboard|engine|tracker|analysis|chatbot|assistant|alarm|system|app)/i;
-  const noiseHints = /^(@|http|email|phone|mobile|b\.tech|m\.tech|cgpa|university|college|declaration|hobbies|languages known)/i;
+  const projectHints = /(built|developed|designed|created|engineered|intern|platform|portal|suite|dashboard|engine|tracker|analysis|chatbot|assistant|alarm|project)/i;
+  const noiseHints = /^(@|http|email|phone|mobile|b\.tech|m\.tech|cgpa|university|college|declaration|hobbies|languages known|familiar with|seeking|passionate|summary|objective|technical skills|certifications)/i;
 
   const picked = [];
   const seen = new Set();

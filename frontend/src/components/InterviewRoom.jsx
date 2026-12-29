@@ -375,7 +375,7 @@ export default function InterviewRoom({
                 <div className="mb-1.5 flex items-center justify-between text-[10px] uppercase tracking-wider text-slate-500">
                   <span>Prompt Context / Code Snippet</span>
                 </div>
-                <pre className="font-mono text-xs leading-relaxed text-sky-200">
+                <pre className="whitespace-pre-wrap break-words font-mono text-xs leading-relaxed text-sky-200">
                   <code>{question.code_snippet}</code>
                 </pre>
               </div>
