@@ -58,11 +58,18 @@ export default function App() {
     const [list, stats] = await Promise.all([alexApi.listSessions(), alexApi.getAnalytics()]);
     setSessionsList(list);
     setAnalytics(stats);
+    return list;
   }, []);
 
   useEffect(() => {
     alexApi.checkHealth().then(setBackendStatus);
-    refreshPersistence();
+    refreshPersistence().then((list) => {
+      if (list.length > 0) {
+        alexApi.getSessionReport(list[0].id).then((loaded) => {
+          if (loaded) setReport((curr) => curr || loaded);
+        });
+      }
+    });
   }, [refreshPersistence]);
 
   useEffect(() => {
@@ -220,6 +227,27 @@ export default function App() {
     }
   };
 
+  const handleClearDemo = async () => {
+    const updated = await alexApi.clearDemoSessions();
+    setSessionsList(updated);
+    const stats = await alexApi.getAnalytics();
+    setAnalytics(stats);
+    if (report?.session?.is_demo) {
+      setReport(null);
+    }
+  };
+
+  const handleLoadDemo = async () => {
+    const updated = await alexApi.loadDemoSessions();
+    setSessionsList(updated);
+    const stats = await alexApi.getAnalytics();
+    setAnalytics(stats);
+    if (updated.length > 0) {
+      const sample = await alexApi.getSessionReport(updated[0].id);
+      if (sample) setReport(sample);
+    }
+  };
+
   const handlePracticeWeakTopics = (concepts) => {
     setFocusConcepts(concepts);
     setConfig((prev) => ({ ...prev, track: 'all', question_count: 5 }));
@@ -251,6 +279,8 @@ export default function App() {
             focusConcepts={focusConcepts}
             onClearFocusConcepts={() => setFocusConcepts([])}
             recentSessionsCount={sessionsList.length}
+            hasSampleReport={Boolean(report)}
+            onViewSampleReport={() => setActiveView('report')}
             onGoAnalytics={() => setActiveView('analytics')}
           />
         )}
@@ -302,6 +332,8 @@ export default function App() {
             analytics={analytics}
             onInspectReport={handleInspectReport}
             onDeleteSession={handleDeleteSession}
+            onClearDemo={handleClearDemo}
+            onLoadDemo={handleLoadDemo}
             onStartNew={() => setActiveView('setup')}
           />
         )}

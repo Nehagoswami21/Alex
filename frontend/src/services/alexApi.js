@@ -1,4 +1,4 @@
-import { QUESTION_BANK, TRACKS } from '../data/questions';
+import { DEMO_SHOWCASE_SESSIONS, QUESTION_BANK, TRACKS } from '../data/questions';
 import { generateResumeQuestions, parseResumeProfile } from '../utils/resumeParser';
 
 const API_BASE = (import.meta.env?.VITE_API_URL || '').replace(/\/$/, '');
@@ -158,7 +158,11 @@ export function evaluateDeterministic(question, answerText, codeNotes = '') {
 function readLocalSessions() {
   try {
     const raw = localStorage.getItem(SESSIONS_KEY);
-    return raw ? JSON.parse(raw) : [];
+    if (raw === null) {
+      localStorage.setItem(SESSIONS_KEY, JSON.stringify(DEMO_SHOWCASE_SESSIONS));
+      return [...DEMO_SHOWCASE_SESSIONS];
+    }
+    return JSON.parse(raw);
   } catch {
     return [];
   }
@@ -204,6 +208,7 @@ function buildLocalReport(session) {
   return {
     session: {
       id: session.id,
+      is_demo: Boolean(session.is_demo),
       candidate_name: session.candidate_name,
       role_title: session.role_title,
       track: session.track,
@@ -503,7 +508,11 @@ export const alexApi = {
   },
 
   async getSessionReport(sessionId) {
-    if (!String(sessionId).startsWith('local-') && (await isBackendAvailable())) {
+    if (
+      !String(sessionId).startsWith('local-') &&
+      !String(sessionId).startsWith('demo-') &&
+      (await isBackendAvailable())
+    ) {
       const res = await fetch(`${API_BASE}/api/sessions/${sessionId}`);
       if (res.ok) return await res.json();
     }
@@ -519,6 +528,7 @@ export const alexApi = {
         : 0;
       return {
         id: s.id,
+        is_demo: Boolean(s.is_demo),
         candidate_name: s.candidate_name,
         role_title: s.role_title,
         track: s.track,
@@ -548,11 +558,27 @@ export const alexApi = {
   },
 
   async deleteSession(sessionId) {
-    if (!String(sessionId).startsWith('local-') && (await isBackendAvailable())) {
+    if (
+      !String(sessionId).startsWith('local-') &&
+      !String(sessionId).startsWith('demo-') &&
+      (await isBackendAvailable())
+    ) {
       await fetch(`${API_BASE}/api/sessions/${sessionId}`, { method: 'DELETE' }).catch(() => {});
     }
     const filtered = readLocalSessions().filter((s) => s.id !== sessionId);
     writeLocalSessions(filtered);
+    return this.listSessions();
+  },
+
+  async clearDemoSessions() {
+    const remaining = readLocalSessions().filter((s) => !s.is_demo);
+    writeLocalSessions(remaining);
+    return this.listSessions();
+  },
+
+  async loadDemoSessions() {
+    const nonDemo = readLocalSessions().filter((s) => !s.is_demo);
+    writeLocalSessions([...nonDemo, ...DEMO_SHOWCASE_SESSIONS]);
     return this.listSessions();
   },
 

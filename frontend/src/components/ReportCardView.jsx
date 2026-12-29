@@ -50,6 +50,11 @@ export default function ReportCardView({
               <Award className="h-3.5 w-3.5 text-sky-400" />
               Final Engineering Report Card
             </span>
+            {report.session?.is_demo && (
+              <span className="rounded-full border border-indigo-400/35 bg-indigo-500/15 px-2.5 py-1 text-[11px] font-medium text-indigo-200">
+                Sample Showcase Data
+              </span>
+            )}
             <span className={`rounded-full border px-3 py-1 text-xs font-semibold ${verdictBadge}`}>
               Verdict: {report.verdict}
             </span>

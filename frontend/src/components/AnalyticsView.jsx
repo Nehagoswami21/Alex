@@ -12,9 +12,12 @@ export default function AnalyticsView({
   analytics,
   onInspectReport,
   onDeleteSession,
+  onClearDemo,
+  onLoadDemo,
   onStartNew,
 }) {
   const trackLabel = (id) => TRACKS.find((t) => t.id === id)?.short || id;
+  const hasDemoSessions = sessions.some((s) => s.is_demo);
 
   return (
     <div className="mx-auto max-w-6xl space-y-6 px-4 py-6 sm:px-6">
@@ -25,14 +28,33 @@ export default function AnalyticsView({
             Track longitudinal progress across technical domains, composite scores, and 4-axis rubrics.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={onStartNew}
-          className="flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-sky-500 to-indigo-600 px-4 py-2 text-xs font-semibold text-white transition hover:brightness-110"
-        >
-          <PlusCircle className="h-3.5 w-3.5" />
-          <span>Start New Round</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          {hasDemoSessions ? (
+            <button
+              type="button"
+              onClick={onClearDemo}
+              className="rounded-xl border border-white/10 bg-white/[0.05] px-3.5 py-2 text-xs font-medium text-slate-300 transition hover:bg-white/10 hover:text-white"
+            >
+              Clear Demo Data
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={onLoadDemo}
+              className="rounded-xl border border-indigo-400/30 bg-indigo-500/15 px-3.5 py-2 text-xs font-medium text-indigo-200 transition hover:bg-indigo-500/25"
+            >
+              Load Demo Data
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={onStartNew}
+            className="flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-sky-500 to-indigo-600 px-4 py-2 text-xs font-semibold text-white transition hover:brightness-110"
+          >
+            <PlusCircle className="h-3.5 w-3.5" />
+            <span>Start New Round</span>
+          </button>
+        </div>
       </div>
 
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
@@ -120,7 +142,14 @@ export default function AnalyticsView({
                 {sessions.map((s) => (
                   <tr key={s.id} className="transition hover:bg-white/[0.03]">
                     <td className="px-5 py-3.5">
-                      <div className="font-medium text-white">{s.candidate_name || 'Candidate'}</div>
+                      <div className="flex items-center gap-2 font-medium text-white">
+                        <span>{s.candidate_name || 'Candidate'}</span>
+                        {s.is_demo && (
+                          <span className="rounded border border-indigo-400/30 bg-indigo-500/15 px-1.5 py-0.5 text-[10px] text-indigo-200">
+                            Demo
+                          </span>
+                        )}
+                      </div>
                       <div className="text-[11px] text-slate-400">{s.role_title || 'Software Engineer'}</div>
                     </td>
                     <td className="px-4 py-3.5">

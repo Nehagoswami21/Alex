@@ -26,6 +26,8 @@ export default function SetupView({
   focusConcepts,
   onClearFocusConcepts,
   recentSessionsCount,
+  hasSampleReport,
+  onViewSampleReport,
   onGoAnalytics,
 }) {
   const [privacyOpen, setPrivacyOpen] = useState(false);
@@ -94,7 +96,16 @@ export default function SetupView({
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {hasSampleReport && (
+            <button
+              type="button"
+              onClick={onViewSampleReport}
+              className="rounded-xl border border-sky-400/30 bg-sky-500/10 px-3.5 py-2 text-xs font-medium text-sky-200 transition hover:bg-sky-500/20"
+            >
+              View Sample Report
+            </button>
+          )}
           {recentSessionsCount > 0 && (
             <button
               type="button"

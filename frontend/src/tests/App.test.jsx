@@ -143,4 +143,28 @@ describe('Alex v2 End-to-End Interview Studio', () => {
       expect(screen.getByText(/walk me through.*CogniSuite/i)).toBeInTheDocument();
     });
   });
+
+  test('seeds interactive showcase demo data for first-time visitors and allows clearing it cleanly', async () => {
+    render(<App />);
+
+    const viewSampleBtn = await screen.findByRole('button', { name: /View Sample Report/i });
+    fireEvent.click(viewSampleBtn);
+
+    await waitFor(() => {
+      expect(screen.getByText(/Sample Showcase Data/i)).toBeInTheDocument();
+      expect(screen.getByText(/Demo Candidate \(Sample\)/i)).toBeInTheDocument();
+      expect(screen.getByLabelText(/4-Axis Engineering Rubric Radar Chart/i)).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /Analytics/i }));
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /Clear Demo Data/i })).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /Clear Demo Data/i }));
+    await waitFor(() => {
+      expect(screen.getByText(/No interview sessions recorded yet/i)).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /Load Demo Data/i })).toBeInTheDocument();
+    });
+  });
 });
