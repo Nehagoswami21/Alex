@@ -1,6 +1,11 @@
 import React from 'react';
-import { Award, BarChart3, Eye, PlusCircle, Trash2 } from 'lucide-react';
+import { Activity, Award, BarChart3, Eye, PlusCircle, Trash2 } from 'lucide-react';
 import { TRACKS } from '../data/questions';
+import {
+  AxisComparisonChart,
+  ScoreTrendAreaChart,
+  TrackPerformanceChart,
+} from './Charts';
 
 export default function AnalyticsView({
   sessions,
@@ -42,6 +47,39 @@ export default function AnalyticsView({
             <div className="mt-1.5 font-mono text-2xl font-bold text-white">{card.value}</div>
           </div>
         ))}
+      </div>
+
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+        <section className="spatial-glass space-y-3 rounded-2xl p-5 lg:col-span-5">
+          <div className="flex items-center justify-between">
+            <span className="flex items-center gap-2 text-sm font-semibold text-white">
+              <Activity className="h-4 w-4 text-sky-400" />
+              Composite Score Progression
+            </span>
+            <span className="text-[11px] text-slate-400">Chronological rounds</span>
+          </div>
+          <ScoreTrendAreaChart sessions={sessions} />
+        </section>
+
+        <section className="spatial-glass space-y-4 rounded-2xl p-5 lg:col-span-4">
+          <div>
+            <h2 className="text-sm font-semibold text-white">4-Axis Engineering Averages</h2>
+            <p className="mt-0.5 text-[11px] text-slate-400">
+              Aggregate strength across all evaluated responses.
+            </p>
+          </div>
+          <AxisComparisonChart analytics={analytics} />
+        </section>
+
+        <section className="spatial-glass space-y-4 rounded-2xl p-5 lg:col-span-3">
+          <div>
+            <h2 className="text-sm font-semibold text-white">Track Benchmarks</h2>
+            <p className="mt-0.5 text-[11px] text-slate-400">
+              Average score by domain track.
+            </p>
+          </div>
+          <TrackPerformanceChart sessions={sessions} />
+        </section>
       </div>
 
       <section className="spatial-glass overflow-hidden rounded-2xl">

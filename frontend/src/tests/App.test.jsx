@@ -45,11 +45,16 @@ describe('Alex v2 End-to-End Interview Studio', () => {
     await waitFor(() => {
       expect(screen.getByText(/Final Engineering Report Card/i)).toBeInTheDocument();
       expect(screen.getByLabelText(/4-Axis Engineering Rubric Radar Chart/i)).toBeInTheDocument();
+      expect(screen.getByLabelText(/Per-Question Score Breakdown Chart/i)).toBeInTheDocument();
+      expect(screen.getByLabelText(/Concept Mastery Donut Chart/i)).toBeInTheDocument();
     });
 
     fireEvent.click(screen.getByRole('button', { name: /Analytics/i }));
     await waitFor(() => {
       expect(screen.getByText(/Session History/i)).toBeInTheDocument();
+      expect(screen.getByLabelText(/Score Progression Trend Chart/i)).toBeInTheDocument();
+      expect(screen.getByLabelText(/Engineering Axis Benchmark Chart/i)).toBeInTheDocument();
+      expect(screen.getByLabelText(/Track Average Performance Chart/i)).toBeInTheDocument();
       expect(screen.getByText(/Neha Giri Goswami/i)).toBeInTheDocument();
     });
   });
