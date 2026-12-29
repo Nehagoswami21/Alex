@@ -17,6 +17,7 @@ import {
   VolumeX,
 } from 'lucide-react';
 import CameraProctorPanel from './CameraProctorPanel';
+import { analyzeSpeakingDelivery } from '../utils/postureAnalyzer';
 
 function ScoreBar({ label, value }) {
   return (
@@ -61,15 +62,19 @@ export default function InterviewRoom({
   secondsLeft,
   telemetry,
   onProctorSample,
+  onSpeechSample,
   onTabSwitch,
   onCameraStateChange,
+  onSubmitFollowUp,
 }) {
   const [composerTab, setComposerTab] = useState('answer');
   const [showHint, setShowHint] = useState(false);
   const [showSample, setShowSample] = useState(false);
   const [speaking, setSpeaking] = useState(false);
   const [listening, setListening] = useState(false);
+  const [followUpDraft, setFollowUpDraft] = useState('');
   const recognitionRef = useRef(null);
+  const micStartRef = useRef(0);
 
   const questions = session?.questions || [];
   const question = questions[currentIndex];
@@ -110,6 +115,7 @@ export default function InterviewRoom({
     rec.lang = language === 'ja' ? 'ja-JP' : 'en-US';
     rec.continuous = true;
     rec.interimResults = false;
+    micStartRef.current = Date.now();
     rec.onresult = (event) => {
       const transcript = Array.from(event.results)
         .map((r) => r[0]?.transcript || '')
@@ -117,6 +123,10 @@ export default function InterviewRoom({
         .trim();
       if (transcript) {
         onAnswerChange(answerText ? `${answerText.trim()} ${transcript}` : transcript);
+        const delivery = analyzeSpeakingDelivery(transcript, Date.now() - micStartRef.current);
+        if (delivery && onSpeechSample) {
+          onSpeechSample(delivery);
+        }
       }
     };
     rec.onerror = () => setListening(false);
@@ -126,6 +136,13 @@ export default function InterviewRoom({
     rec.start();
   };
 
+  const handleShortcutKeyDown = (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && answerText.trim() && !evaluating) {
+      e.preventDefault();
+      onSubmitAnswer();
+    }
+  };
+
   const speechSupported =
     typeof window !== 'undefined' &&
     Boolean(window.SpeechRecognition || window.webkitSpeechRecognition);
@@ -133,6 +150,7 @@ export default function InterviewRoom({
   const handleStepSwitch = (idx) => {
     setShowHint(false);
     setShowSample(false);
+    setFollowUpDraft('');
     onSelectIndex(idx);
   };
 
@@ -340,7 +358,8 @@ export default function InterviewRoom({
                 rows={7}
                 value={answerText}
                 onChange={(e) => onAnswerChange(e.target.value)}
-                placeholder="Explain your architecture, trade-offs, complexity, HTTP status codes, and failure handling..."
+                onKeyDown={handleShortcutKeyDown}
+                placeholder="Explain your architecture, trade-offs, complexity, HTTP status codes, and failure handling... (Ctrl+Enter to evaluate)"
                 className="w-full resize-y rounded-xl border border-white/10 bg-slate-950/60 p-3.5 text-sm leading-relaxed text-slate-100 placeholder-slate-500 outline-none transition focus:border-sky-400/60"
               />
             ) : (
@@ -348,6 +367,7 @@ export default function InterviewRoom({
                 rows={7}
                 value={codeNotes}
                 onChange={(e) => onCodeNotesChange(e.target.value)}
+                onKeyDown={handleShortcutKeyDown}
                 placeholder="Write pseudocode, SQL indexes, API payloads, or Big-O notes—counted directly toward rubric depth & clarity..."
                 className="w-full resize-y rounded-xl border border-white/10 bg-[#070b13] p-3.5 font-mono text-xs leading-relaxed text-sky-100 placeholder-slate-500 outline-none transition focus:border-sky-400/60"
               />
@@ -473,9 +493,41 @@ export default function InterviewRoom({
                 </div>
               </div>
 
-              <div className="rounded-xl border border-indigo-400/25 bg-indigo-500/10 p-3.5 text-xs">
+              <div className="space-y-2.5 rounded-xl border border-indigo-400/25 bg-indigo-500/10 p-3.5 text-xs">
                 <p className="font-semibold text-indigo-300">Interviewer Follow-Up Probe</p>
-                <p className="mt-1 leading-relaxed text-slate-200">{evaluation.follow_up}</p>
+                <p className="leading-relaxed text-slate-200">{evaluation.follow_up}</p>
+
+                {evaluation.follow_up_answer ? (
+                  <div className="space-y-1 rounded-lg border border-emerald-400/30 bg-emerald-500/10 p-2.5">
+                    <div className="flex items-center justify-between">
+                      <span className="font-semibold text-emerald-300">
+                        Follow-Up Defense Scored: {evaluation.follow_up_score}%
+                      </span>
+                    </div>
+                    <p className="text-slate-200">{evaluation.follow_up_feedback}</p>
+                  </div>
+                ) : (
+                  <div className="flex gap-2 pt-1">
+                    <input
+                      type="text"
+                      value={followUpDraft}
+                      onChange={(e) => setFollowUpDraft(e.target.value)}
+                      placeholder="Answer the interviewer's follow-up probe..."
+                      className="flex-1 rounded-lg border border-white/15 bg-slate-950/60 px-3 py-1.5 text-xs text-white placeholder-slate-500 outline-none focus:border-sky-400/60"
+                    />
+                    <button
+                      type="button"
+                      disabled={!followUpDraft.trim()}
+                      onClick={() => {
+                        onSubmitFollowUp(followUpDraft);
+                        setFollowUpDraft('');
+                      }}
+                      className="rounded-lg bg-indigo-500/80 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-indigo-500 disabled:opacity-45"
+                    >
+                      Submit Follow-Up
+                    </button>
+                  </div>
+                )}
               </div>
 
               <div>
@@ -500,6 +552,7 @@ export default function InterviewRoom({
                     onClick={() => {
                       setShowHint(false);
                       setShowSample(false);
+                      setFollowUpDraft('');
                       onNext();
                     }}
                     className="flex items-center gap-1.5 rounded-xl bg-white/10 px-4 py-2 text-xs font-semibold text-white transition hover:bg-white/20"

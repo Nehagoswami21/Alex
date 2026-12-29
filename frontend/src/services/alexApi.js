@@ -373,6 +373,52 @@ export const alexApi = {
     return result;
   },
 
+  async submitFollowUp(session, { question, follow_up_answer, currentEval }) {
+    const clean = (follow_up_answer || '').trim();
+    const lower = clean.toLowerCase();
+    const baseWords = (clean.match(/\b\w+\b/g) || []).length;
+    const probeTerms = (question?.follow_up || '')
+      .toLowerCase()
+      .split(/\W+/)
+      .filter((w) => w.length >= 4);
+    const matchesProbe = probeTerms.filter((t) => lower.includes(t)).length;
+    const hasDepth = /(because|tradeoff|trade-off|ttl|expire|lock|latency|queue|jitter|timeout|cache|scale|429|401|403|pii|index|o\(1\))/i.test(
+      lower
+    );
+    const follow_up_score = Math.min(
+      100,
+      Math.max(40, Math.round(45 + Math.min(baseWords, 40) * 0.8 + matchesProbe * 6 + (hasDepth ? 18 : 0)))
+    );
+    const follow_up_feedback =
+      follow_up_score >= 80
+        ? 'Clear, decisive follow-up defense addressing interviewer edge-case constraints.'
+        : 'Good follow-up attempt—tie your rationale directly to latency, failure recovery, or security trade-offs.';
+
+    const bonus = follow_up_score >= 80 ? 6 : follow_up_score >= 65 ? 3 : 1;
+    const boostedScore = Math.min(100, (currentEval?.overall_score || 60) + bonus);
+    const updatedEval = {
+      ...currentEval,
+      overall_score: boostedScore,
+      grade: boostedScore >= 90 ? 'S' : boostedScore >= 80 ? 'A' : boostedScore >= 65 ? 'B' : 'C',
+      follow_up_answer: clean,
+      follow_up_score,
+      follow_up_feedback,
+    };
+
+    const sessions = readLocalSessions();
+    const idx = sessions.findIndex((s) => s.id === session?.session_id);
+    if (idx !== -1) {
+      const existing = sessions[idx].answers || [];
+      const qIdx = existing.findIndex((a) => a.question_id === question.id);
+      if (qIdx !== -1) {
+        existing[qIdx] = { ...existing[qIdx], ...updatedEval };
+        sessions[idx] = { ...sessions[idx], answers: existing };
+        writeLocalSessions(sessions);
+      }
+    }
+    return updatedEval;
+  },
+
   async completeSession(session, proctoringSummary = null) {
     if (session?.source_mode === 'backend') {
       const res = await fetch(`${API_BASE}/api/sessions/${session.session_id}/complete`, {
@@ -500,6 +546,9 @@ export const alexApi = {
                   `- Posture Alignment: ${report.proctoring.posture_score}% | Framing: ${report.proctoring.framing_score}% | Lighting: ${report.proctoring.lighting_score}%`,
                 ]
               : []),
+            ...(report.proctoring.speaking_wpm
+              ? [`- Speaking Pace: ${report.proctoring.speaking_wpm} WPM | Verbal Fillers: ${report.proctoring.filler_count || 0}`]
+              : []),
             ...(report.proctoring.suggestions || []).map(
               (s) => `- **${s.title}:** ${s.detail}`
             ),
@@ -525,6 +574,9 @@ export const alexApi = {
         ...(a.code_notes ? [`- **Code / Design Notes:**\n\`\`\`\n${a.code_notes}\n\`\`\``] : []),
         `- **Feedback:** ${a.feedback}`,
         `- **Follow-up Probe:** ${a.follow_up}`,
+        ...(a.follow_up_answer
+          ? [`- **Follow-up Defense (${a.follow_up_score}%):** ${a.follow_up_answer} — *${a.follow_up_feedback}*`]
+          : []),
         '',
       ]),
     ];

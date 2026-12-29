@@ -11,6 +11,7 @@ import {
   Download,
   FileJson,
   PlusCircle,
+  Printer,
   Target,
 } from 'lucide-react';
 import {
@@ -65,8 +66,8 @@ export default function ReportCardView({
             <div className="text-3xl font-bold text-white">{report.average_score}%</div>
           </div>
 
-          <div className="flex flex-col gap-2">
-            <div className="flex gap-2">
+          <div className="no-print flex flex-col gap-2">
+            <div className="flex flex-wrap gap-2">
               <button
                 type="button"
                 onClick={onExportMd}
@@ -82,6 +83,14 @@ export default function ReportCardView({
               >
                 <FileJson className="h-3.5 w-3.5 text-indigo-400" />
                 <span>Export .json</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.05] px-3 py-2 text-xs font-medium text-slate-200 transition hover:bg-white/10"
+              >
+                <Printer className="h-3.5 w-3.5 text-emerald-400" />
+                <span>Print / PDF</span>
               </button>
             </div>
             <div className="flex gap-2">
@@ -212,7 +221,7 @@ export default function ReportCardView({
             </span>
           </div>
 
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
             {[
               {
                 label: 'Posture Alignment',
@@ -241,6 +250,12 @@ export default function ReportCardView({
               {
                 label: 'Window Focus',
                 val: `${report.proctoring.focus_score ?? 100}% (${report.proctoring.tab_switches ?? 0} leaves)`,
+              },
+              {
+                label: 'Speaking Pace',
+                val: report.proctoring.speaking_wpm
+                  ? `${report.proctoring.speaking_wpm} WPM (${report.proctoring.filler_count || 0} fillers)`
+                  : 'Typed / Ready',
               },
             ].map((m) => (
               <div
@@ -332,6 +347,14 @@ export default function ReportCardView({
                       <span className="font-semibold text-sky-300">Feedback: </span>
                       {ans.feedback}
                     </div>
+                    {ans.follow_up_answer && (
+                      <div className="rounded-lg border border-emerald-400/20 bg-emerald-500/10 p-2.5 text-slate-200">
+                        <span className="font-semibold text-emerald-300">
+                          Follow-Up Defense ({ans.follow_up_score}%):{' '}
+                        </span>
+                        {ans.follow_up_answer} — <span className="italic">{ans.follow_up_feedback}</span>
+                      </div>
+                    )}
                     <div className="rounded-lg border border-indigo-400/20 bg-indigo-500/10 p-2.5 text-slate-300">
                       <span className="font-semibold text-indigo-300">Reference Answer: </span>
                       {ans.sample_answer}

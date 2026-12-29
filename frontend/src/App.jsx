@@ -50,6 +50,7 @@ export default function App() {
   const [secondsLeft, setSecondsLeft] = useState(null);
 
   const proctorSamplesRef = useRef([]);
+  const speechSamplesRef = useRef([]);
   const [telemetry, setTelemetry] = useState({ tabSwitches: 0, cameraUsed: false });
 
   const refreshPersistence = useCallback(async () => {
@@ -96,6 +97,10 @@ export default function App() {
     }
   }, []);
 
+  const handleSpeechSample = useCallback((delivery) => {
+    speechSamplesRef.current.push(delivery);
+  }, []);
+
   const handleTabSwitch = useCallback(() => {
     setTelemetry((prev) => ({ ...prev, tabSwitches: prev.tabSwitches + 1 }));
   }, []);
@@ -116,6 +121,7 @@ export default function App() {
         focus_concepts: focusConcepts,
       });
       proctorSamplesRef.current = [];
+      speechSamplesRef.current = [];
       setTelemetry({ tabSwitches: 0, cameraUsed: false });
       setSession({
         ...created,
@@ -156,12 +162,29 @@ export default function App() {
     }
   };
 
+  const handleSubmitFollowUp = async (followUpAnswer) => {
+    if (!session || !currentQuestion) return;
+    const currentEval = answersByQuestion[currentQuestion.id];
+    if (!currentEval) return;
+    const updated = await alexApi.submitFollowUp(session, {
+      question: currentQuestion,
+      follow_up_answer: followUpAnswer,
+      currentEval,
+    });
+    setAnswersByQuestion((prev) => ({
+      ...prev,
+      [currentQuestion.id]: updated,
+    }));
+    await refreshPersistence();
+  };
+
   const handleFinishSession = async () => {
     if (!session) return;
     setCompleting(true);
     try {
       const proctoringSummary = buildProctoringReport({
         samples: proctorSamplesRef.current,
+        speechSamples: speechSamplesRef.current,
         tabSwitches: telemetry.tabSwitches,
         cameraEnabled: telemetry.cameraUsed,
         proctoredMode: Boolean(session.proctored_mode),
@@ -251,8 +274,10 @@ export default function App() {
             secondsLeft={secondsLeft}
             telemetry={telemetry}
             onProctorSample={handleProctorSample}
+            onSpeechSample={handleSpeechSample}
             onTabSwitch={handleTabSwitch}
             onCameraStateChange={handleCameraStateChange}
+            onSubmitFollowUp={handleSubmitFollowUp}
           />
         )}
 

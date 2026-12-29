@@ -45,6 +45,16 @@ describe('Alex v2 End-to-End Interview Studio', () => {
       expect(screen.getByText(/Concept Accuracy/i)).toBeInTheDocument();
     });
 
+    const followUpInput = screen.getByPlaceholderText(/Answer the interviewer's follow-up probe/i);
+    fireEvent.change(followUpInput, {
+      target: { value: 'Expire keys after 24h TTL and acquire a short Redis lock for concurrent retries.' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Submit Follow-Up/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/Follow-Up Defense Scored:/i)).toBeInTheDocument();
+    });
+
     fireEvent.click(screen.getByRole('button', { name: /Finish & View Report/i }));
 
     await waitFor(() => {
@@ -53,6 +63,7 @@ describe('Alex v2 End-to-End Interview Studio', () => {
       expect(screen.getByLabelText(/Per-Question Score Breakdown Chart/i)).toBeInTheDocument();
       expect(screen.getByLabelText(/Concept Mastery Donut Chart/i)).toBeInTheDocument();
       expect(screen.getByText(/Live Presence, Posture & Interview Etiquette Coach/i)).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /Print \/ PDF/i })).toBeInTheDocument();
     });
 
     fireEvent.click(screen.getByRole('button', { name: /Analytics/i }));

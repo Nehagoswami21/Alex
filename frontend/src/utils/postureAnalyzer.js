@@ -112,8 +112,24 @@ export function analyzeVideoFrame(videoEl, canvasEl, prevCentroid = null) {
   };
 }
 
+const FILLER_REGEX = /\b(um+|uh+|like|basically|actually|literally|sort of|kind of|you know)\b/gi;
+
+export function analyzeSpeakingDelivery(transcriptText, elapsedMs) {
+  const words = (transcriptText || '').trim().split(/\s+/).filter(Boolean).length;
+  if (!words) return null;
+  const minutes = Math.max(0.15, (elapsedMs || 5000) / 60000);
+  const wpm = Math.min(240, Math.round(words / minutes));
+  const fillerMatches = (transcriptText || '').match(FILLER_REGEX) || [];
+  return {
+    words,
+    wpm,
+    filler_count: fillerMatches.length,
+  };
+}
+
 export function buildProctoringReport({
   samples = [],
+  speechSamples = [],
   tabSwitches = 0,
   cameraEnabled = false,
   proctoredMode = false,
@@ -126,6 +142,14 @@ export function buildProctoringReport({
   const framing_score = count ? avg('framing_score', 0) : null;
   const lighting_score = count ? avg('lighting_score', 0) : null;
   const focus_score = Math.max(25, Math.min(100, 100 - tabSwitches * 15));
+
+  const speechCount = speechSamples.length;
+  const speaking_wpm = speechCount
+    ? Math.round(speechSamples.reduce((sum, s) => sum + (s.wpm || 0), 0) / speechCount)
+    : null;
+  const filler_count = speechCount
+    ? speechSamples.reduce((sum, s) => sum + (s.filler_count || 0), 0)
+    : 0;
 
   const suggestions = [];
 
@@ -216,6 +240,25 @@ export function buildProctoringReport({
     });
   }
 
+  if (speechCount > 0) {
+    if (speaking_wpm > 165) {
+      suggestions.push({
+        category: 'Voice Pace & Clarity',
+        severity: 'improve',
+        title: `Speaking pace fast (~${speaking_wpm} WPM · ${filler_count} fillers)`,
+        detail:
+          'Slow slightly toward 120–150 WPM and pause briefly after key trade-offs so interviewers can follow complex architecture points.',
+      });
+    } else {
+      suggestions.push({
+        category: 'Voice Pace & Clarity',
+        severity: 'good',
+        title: `Composed vocal pace (~${speaking_wpm} WPM · ${filler_count} fillers)`,
+        detail: 'Clear verbal cadence with low filler word density during spoken answers.',
+      });
+    }
+  }
+
   return {
     proctored_mode: Boolean(proctoredMode || cameraEnabled),
     camera_enabled: Boolean(cameraEnabled && count > 0),
@@ -225,6 +268,9 @@ export function buildProctoringReport({
     lighting_score,
     focus_score,
     tab_switches: tabSwitches,
+    speaking_wpm,
+    filler_count,
+    speech_samples: speechCount,
     suggestions,
   };
 }
