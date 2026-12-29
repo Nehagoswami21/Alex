@@ -114,4 +114,33 @@ describe('Alex v2 End-to-End Interview Studio', () => {
       expect(screen.getByText(/✓ transaction/i)).toBeInTheDocument();
     });
   });
+
+  test('uploads a resume file locally and asks tailored interviewer questions about its projects', async () => {
+    render(<App />);
+
+    const fileInput = await screen.findByLabelText(/Upload resume file/i);
+    const sampleFile = new File(
+      [
+        'Neha Giri Goswami\nProjects:\nBuilt CogniSuite FastAPI Gemini PostgreSQL platform\nBuilt Task Queue with Redis DLQ',
+      ],
+      'Neha_Resume.txt',
+      { type: 'text/plain' }
+    );
+    sampleFile.text = async () =>
+      'Neha Giri Goswami\nProjects:\nBuilt CogniSuite FastAPI Gemini PostgreSQL platform\nBuilt Task Queue with Redis DLQ';
+
+    fireEvent.change(fileInput, { target: { files: [sampleFile] } });
+
+    await waitFor(() => {
+      expect(screen.getByText(/Neha_Resume\.txt/i)).toBeInTheDocument();
+      expect(screen.getByText(/Resume Qs ON/i)).toBeInTheDocument();
+      expect(screen.getByText(/2 projects detected/i)).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /Start Interview Session/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/walk me through.*CogniSuite/i)).toBeInTheDocument();
+    });
+  });
 });

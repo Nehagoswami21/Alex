@@ -43,6 +43,7 @@ class AnswerSubmit(BaseModel):
     question_id: str
     answer_text: str = Field(..., min_length=1)
     code_notes: str = Field(default="")
+    question_override: Optional[dict] = None
 
 
 @app.get("/health")
@@ -129,13 +130,14 @@ def submit_answer(
             payload.answer_text,
             code_notes=payload.code_notes,
             custom_api_key=x_gemini_api_key or "",
+            question_override=payload.question_override,
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
     except RuntimeError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
 
-    q_obj = find_question(payload.question_id)
+    q_obj = payload.question_override or find_question(payload.question_id)
     q_text = q_obj["prompt"] if q_obj else payload.question_id
 
     with get_conn() as conn:

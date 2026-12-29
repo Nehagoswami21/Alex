@@ -1,9 +1,11 @@
-import React, { useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
   Camera,
+  CheckCircle2,
   Clock,
   Cpu,
+  FileUp,
   KeyRound,
   Layers,
   ShieldCheck,
@@ -12,6 +14,7 @@ import {
   X,
 } from 'lucide-react';
 import { DEMO_PROFILE, TRACKS } from '../data/questions';
+import { extractTextFromResumeFile, parseResumeProfile } from '../utils/resumeParser';
 
 export default function SetupView({
   config,
@@ -26,15 +29,52 @@ export default function SetupView({
   onGoAnalytics,
 }) {
   const [privacyOpen, setPrivacyOpen] = useState(false);
+  const [resumeFileName, setResumeFileName] = useState('');
+  const [resumeError, setResumeError] = useState('');
+  const [parsingResume, setParsingResume] = useState(false);
+  const fileInputRef = useRef(null);
+
+  const parsedResume = useMemo(
+    () => parseResumeProfile(config.resume_text),
+    [config.resume_text]
+  );
 
   const updateField = (field, value) => {
     onChange({ ...config, [field]: value });
   };
 
+  const handleResumeUpload = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setParsingResume(true);
+    setResumeError('');
+    try {
+      const extracted = await extractTextFromResumeFile(file);
+      const profile = parseResumeProfile(extracted);
+      setResumeFileName(file.name);
+      onChange({
+        ...config,
+        resume_text: extracted,
+        candidate_name: config.candidate_name.trim() || profile.candidate_name || config.candidate_name,
+        role_title: config.role_title.trim() || profile.inferred_role || config.role_title,
+        track: profile.inferred_track || config.track,
+        resume_interview_mode: true,
+      });
+    } catch (err) {
+      setResumeError(err?.message || 'Unable to parse resume file.');
+    } finally {
+      setParsingResume(false);
+      if (fileInputRef.current) fileInputRef.current.value = '';
+    }
+  };
+
   const applyDemoProfile = () => {
+    setResumeFileName('Neha_Giri_Goswami_Sample.txt');
+    setResumeError('');
     onChange({
       ...config,
       ...DEMO_PROFILE,
+      resume_interview_mode: true,
     });
   };
 
@@ -237,32 +277,126 @@ export default function SetupView({
 
         <aside className="spatial-glass flex flex-col justify-between space-y-5 rounded-2xl p-5 sm:p-6 lg:col-span-5">
           <div className="space-y-4">
-            <div>
-              <h2 className="text-sm font-semibold text-white">Role & Resume Alignment</h2>
-              <p className="mt-0.5 text-xs text-slate-400">
-                Optional context automatically prioritizes matching domain questions first.
-              </p>
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <h2 className="text-sm font-semibold text-white">Resume Upload &amp; Role Context</h2>
+                <p className="mt-0.5 text-xs text-slate-400">
+                  Upload your resume so Alex interviews you directly on your own projects &amp; stack.
+                </p>
+              </div>
+              {config.resume_text?.trim().length >= 25 && (
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={Boolean(config.resume_interview_mode)}
+                  onClick={() => updateField('resume_interview_mode', !config.resume_interview_mode)}
+                  className={`shrink-0 rounded-lg px-2.5 py-1 text-[10px] font-semibold transition ${
+                    config.resume_interview_mode
+                      ? 'bg-emerald-500/20 text-emerald-300 ring-1 ring-emerald-400/40'
+                      : 'bg-white/[0.06] text-slate-400 hover:text-white'
+                  }`}
+                >
+                  {config.resume_interview_mode ? 'Resume Qs ON' : 'Resume Qs OFF'}
+                </button>
+              )}
+            </div>
+
+            <div className="rounded-xl border border-dashed border-sky-400/35 bg-sky-500/[0.05] p-3">
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".pdf,.txt,.md"
+                aria-label="Upload resume file"
+                onChange={handleResumeUpload}
+                className="hidden"
+              />
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  disabled={parsingResume}
+                  className="flex items-center gap-2 rounded-lg bg-sky-500/20 px-3 py-1.5 text-xs font-semibold text-sky-200 ring-1 ring-sky-400/40 transition hover:bg-sky-500/30"
+                >
+                  <FileUp className="h-3.5 w-3.5" />
+                  <span>
+                    {parsingResume
+                      ? 'Reading Resume...'
+                      : resumeFileName
+                        ? 'Replace Resume (.pdf / .txt)'
+                        : 'Upload Resume (.pdf / .txt)'}
+                  </span>
+                </button>
+                <span className="text-[10px] text-emerald-300">
+                  100% parsed locally · 0 bytes uploaded
+                </span>
+              </div>
+
+              {resumeFileName && (
+                <div className="mt-2 flex items-center justify-between text-[11px] text-slate-200">
+                  <span className="flex items-center gap-1.5 truncate">
+                    <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
+                    <span className="truncate font-medium">{resumeFileName}</span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setResumeFileName('');
+                      onChange({ ...config, resume_text: '', resume_interview_mode: false });
+                    }}
+                    className="text-slate-400 hover:text-rose-300"
+                  >
+                    Clear
+                  </button>
+                </div>
+              )}
+
+              {resumeError && <p className="mt-1.5 text-[11px] text-amber-300">{resumeError}</p>}
+
+              {parsedResume.skills.length > 0 && (
+                <div className="mt-2.5 flex flex-wrap gap-1 border-t border-white/10 pt-2">
+                  {parsedResume.skills.slice(0, 7).map((skill) => (
+                    <span
+                      key={skill}
+                      className="rounded-md border border-sky-400/25 bg-sky-500/10 px-1.5 py-0.5 text-[10px] text-sky-200"
+                    >
+                      {skill}
+                    </span>
+                  ))}
+                  {parsedResume.projects.length > 0 && (
+                    <span className="rounded-md border border-emerald-400/25 bg-emerald-500/10 px-1.5 py-0.5 text-[10px] text-emerald-200">
+                      {parsedResume.projects.length} projects detected
+                    </span>
+                  )}
+                </div>
+              )}
             </div>
 
             <label className="block space-y-1.5">
-              <span className="text-xs font-medium text-slate-300">Target Job Description (Optional)</span>
+              <span className="text-xs font-medium text-slate-300">Resume Highlights / Experience Text</span>
               <textarea
                 rows={3}
-                value={config.job_description}
-                onChange={(e) => updateField('job_description', e.target.value)}
-                placeholder="Paste stack requirements (e.g., FastAPI, PostgreSQL EXPLAIN ANALYZE, Redis, JWT RBAC, RAG)..."
+                value={config.resume_text}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  onChange({
+                    ...config,
+                    resume_text: val,
+                    resume_interview_mode: val.trim().length >= 25 ? true : config.resume_interview_mode,
+                  });
+                }}
+                placeholder="Upload a PDF/TXT above or paste projects & internships so Alex asks real questions about your work..."
                 className="w-full resize-none rounded-xl border border-white/10 bg-slate-950/60 p-3 text-xs leading-relaxed text-slate-100 placeholder-slate-500 outline-none transition focus:border-sky-400/60"
               />
             </label>
 
             <label className="block space-y-1.5">
-              <span className="text-xs font-medium text-slate-300">Candidate Experience / Projects</span>
+              <span className="text-xs font-medium text-slate-300">Target Job Description (Optional)</span>
               <textarea
-                rows={3}
-                value={config.resume_text}
-                onChange={(e) => updateField('resume_text', e.target.value)}
-                placeholder="Paste key projects or skills to tailor follow-up emphasis..."
-                className="w-full resize-none rounded-xl border border-white/10 bg-slate-950/60 p-3 text-xs leading-relaxed text-slate-100 placeholder-slate-500 outline-none transition focus:border-sky-400/60"
+                rows={2}
+                value={config.job_description}
+                onChange={(e) => updateField('job_description', e.target.value)}
+                placeholder="Paste target JD stack (e.g., FastAPI, PostgreSQL, Redis, React)..."
+                className="w-full resize-none rounded-xl border border-white/10 bg-slate-950/60 p-2.5 text-xs leading-relaxed text-slate-100 placeholder-slate-500 outline-none transition focus:border-sky-400/60"
               />
             </label>
 

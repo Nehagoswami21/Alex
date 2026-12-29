@@ -158,8 +158,9 @@ def evaluate_answer(
     answer_text: str,
     code_notes: str = "",
     custom_api_key: str = "",
+    question_override: dict | None = None,
 ) -> dict:
-    question = find_question(question_id)
+    question = question_override or find_question(question_id)
     if not question:
         raise ValueError("Unknown question_id")
 

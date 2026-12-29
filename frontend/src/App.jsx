@@ -16,6 +16,7 @@ const DEFAULT_CONFIG = {
   timer_minutes: 0,
   proctored_mode: true,
   auto_start_camera: true,
+  resume_interview_mode: false,
   job_description: '',
   resume_text: '',
 };

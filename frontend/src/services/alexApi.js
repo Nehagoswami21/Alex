@@ -1,4 +1,5 @@
 import { QUESTION_BANK, TRACKS } from '../data/questions';
+import { generateResumeQuestions, parseResumeProfile } from '../utils/resumeParser';
 
 const API_BASE = (import.meta.env?.VITE_API_URL || '').replace(/\/$/, '');
 const SESSIONS_KEY = 'alex_sessions_v2';
@@ -280,6 +281,18 @@ export const alexApi = {
       proctored_mode: Boolean(payload.proctored_mode),
     };
 
+    const resumeQs =
+      payload.resume_interview_mode && normalized.resume_text.trim().length >= 25
+        ? generateResumeQuestions(
+            normalized.resume_text,
+            parseResumeProfile(normalized.resume_text),
+            {
+              question_count: normalized.question_count,
+              job_description: normalized.job_description,
+            }
+          )
+        : null;
+
     if (await isBackendAvailable()) {
       try {
         const res = await fetch(`${API_BASE}/api/sessions`, {
@@ -291,6 +304,7 @@ export const alexApi = {
           const data = await res.json();
           return {
             ...data,
+            questions: resumeQs?.length ? resumeQs : data.questions,
             id: data.session_id,
             source_mode: 'backend',
             answers: [],
@@ -302,7 +316,7 @@ export const alexApi = {
       }
     }
 
-    const questions = selectQuestionsLocally(normalized);
+    const questions = resumeQs?.length ? resumeQs : selectQuestionsLocally(normalized);
     const id = `local-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
     const session = {
       id,
@@ -333,6 +347,7 @@ export const alexApi = {
           question_id: question.id,
           answer_text,
           code_notes,
+          ...(String(question.id).startsWith('res-') ? { question_override: question } : {}),
         }),
       });
       if (!res.ok) {
