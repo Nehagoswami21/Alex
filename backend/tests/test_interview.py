@@ -32,11 +32,11 @@ def test_interview_session_and_rubric(tmp_path, monkeypatch):
     ans = client.post(
         f"/api/sessions/{session_id}/answer",
         json={
-            "question_id": first_q["id"],
+            "question_id": "be-1",
             "answer_text": (
-                "We use an idempotency key header stored with a unique constraint inside a PostgreSQL transaction "
-                "so duplicate retries return the cached response safely without creating duplicate writes. "
-                "We also check HTTP 401/403 JWT bearer expiry and handle errors cleanly."
+                "We require an Idempotency-Key HTTP header stored with a unique constraint inside a PostgreSQL transaction "
+                "so network retries return the stored status code safely without duplicate POST/PUT writes. "
+                "Because failures and concurrent retries happen, we handle errors cleanly."
             ),
         },
     )
