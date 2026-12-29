@@ -139,14 +139,15 @@ export default function App() {
     }
   };
 
-  const handleSubmitAnswer = async () => {
-    if (!session || !currentQuestion || !activeDraft.answerText.trim()) return;
+  const handleSubmitAnswer = async (overrideAnswerText) => {
+    const finalText = typeof overrideAnswerText === 'string' ? overrideAnswerText : activeDraft.answerText;
+    if (!session || !currentQuestion || !finalText.trim()) return null;
     setEvaluating(true);
     setEvalError('');
     try {
       const result = await alexApi.submitAnswer(session, {
         question: currentQuestion,
-        answer_text: activeDraft.answerText,
+        answer_text: finalText,
         code_notes: activeDraft.codeNotes,
         customGeminiKey,
       });
@@ -155,8 +156,10 @@ export default function App() {
         [currentQuestion.id]: result,
       }));
       await refreshPersistence();
+      return result;
     } catch (err) {
       setEvalError(err?.message || 'Unable to evaluate answer.');
+      return null;
     } finally {
       setEvaluating(false);
     }

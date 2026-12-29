@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
   ArrowRight,
@@ -72,9 +72,61 @@ export default function InterviewRoom({
   const [showSample, setShowSample] = useState(false);
   const [speaking, setSpeaking] = useState(false);
   const [listening, setListening] = useState(false);
+  const [handsFreeVoice, setHandsFreeVoice] = useState(true);
+  const [interimText, setInterimText] = useState('');
   const [followUpDraft, setFollowUpDraft] = useState('');
   const recognitionRef = useRef(null);
   const micStartRef = useRef(0);
+  const answerRef = useRef(answerText);
+  const silenceEvalTimerRef = useRef(null);
+  const idleStopTimerRef = useRef(null);
+  const handsFreeRef = useRef(handsFreeVoice);
+
+  useEffect(() => {
+    answerRef.current = answerText;
+  }, [answerText]);
+
+  useEffect(() => {
+    handsFreeRef.current = handsFreeVoice;
+  }, [handsFreeVoice]);
+
+  const stopMic = useCallback(() => {
+    clearTimeout(silenceEvalTimerRef.current);
+    clearTimeout(idleStopTimerRef.current);
+    if (recognitionRef.current) {
+      try {
+        recognitionRef.current.stop();
+      } catch {
+        // Ignore already stopped recognizer
+      }
+      recognitionRef.current = null;
+    }
+    setInterimText('');
+    setListening(false);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      stopMic();
+      if ('speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+      }
+    };
+  }, [stopMic]);
+
+  const speakText = useCallback(
+    (textToSpeak) => {
+      if (!('speechSynthesis' in window) || !textToSpeak) return;
+      window.speechSynthesis.cancel();
+      const utterance = new SpeechSynthesisUtterance(textToSpeak);
+      utterance.lang = language === 'ja' ? 'ja-JP' : 'en-US';
+      utterance.onend = () => setSpeaking(false);
+      utterance.onerror = () => setSpeaking(false);
+      setSpeaking(true);
+      window.speechSynthesis.speak(utterance);
+    },
+    [language]
+  );
 
   const questions = session?.questions || [];
   const question = questions[currentIndex];
@@ -94,43 +146,80 @@ export default function InterviewRoom({
       setSpeaking(false);
       return;
     }
-    window.speechSynthesis.cancel();
-    const utterance = new SpeechSynthesisUtterance(promptText);
-    utterance.lang = language === 'ja' ? 'ja-JP' : 'en-US';
-    utterance.onend = () => setSpeaking(false);
-    utterance.onerror = () => setSpeaking(false);
-    setSpeaking(true);
-    window.speechSynthesis.speak(utterance);
+    speakText(promptText);
   };
 
   const toggleMic = () => {
     const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SpeechRec) return;
     if (listening && recognitionRef.current) {
-      recognitionRef.current.stop();
-      setListening(false);
+      stopMic();
       return;
     }
     const rec = new SpeechRec();
     rec.lang = language === 'ja' ? 'ja-JP' : 'en-US';
     rec.continuous = true;
-    rec.interimResults = false;
+    rec.interimResults = true;
     micStartRef.current = Date.now();
+
+    const resetIdleCutoff = () => {
+      clearTimeout(idleStopTimerRef.current);
+      // Low-data guard: auto-close mic stream after 45s of silence
+      idleStopTimerRef.current = setTimeout(() => {
+        stopMic();
+      }, 45000);
+    };
+    resetIdleCutoff();
+
     rec.onresult = (event) => {
-      const transcript = Array.from(event.results)
-        .map((r) => r[0]?.transcript || '')
-        .join(' ')
-        .trim();
-      if (transcript) {
-        onAnswerChange(answerText ? `${answerText.trim()} ${transcript}` : transcript);
-        const delivery = analyzeSpeakingDelivery(transcript, Date.now() - micStartRef.current);
+      resetIdleCutoff();
+      let newFinals = '';
+      let liveInterim = '';
+      for (let i = event.resultIndex; i < event.results.length; i++) {
+        const piece = event.results[i][0]?.transcript || '';
+        if (event.results[i].isFinal) {
+          newFinals += ` ${piece}`;
+        } else {
+          liveInterim += ` ${piece}`;
+        }
+      }
+
+      setInterimText(liveInterim.trim());
+
+      const cleanedFinal = newFinals.trim();
+      if (cleanedFinal) {
+        const updatedText = answerRef.current
+          ? `${answerRef.current.trim()} ${cleanedFinal}`
+          : cleanedFinal;
+        answerRef.current = updatedText;
+        onAnswerChange(updatedText);
+
+        const delivery = analyzeSpeakingDelivery(cleanedFinal, Date.now() - micStartRef.current);
+        micStartRef.current = Date.now();
         if (delivery && onSpeechSample) {
           onSpeechSample(delivery);
         }
+
+        const totalWords = updatedText.trim().split(/\s+/).filter(Boolean).length;
+        if (handsFreeRef.current && totalWords >= 6) {
+          clearTimeout(silenceEvalTimerRef.current);
+          silenceEvalTimerRef.current = setTimeout(async () => {
+            stopMic();
+            const res = await onSubmitAnswer(answerRef.current);
+            if (res && handsFreeRef.current) {
+              speakText(
+                `Scored ${res.overall_score} percent, grade ${res.grade}. ${res.feedback} Follow-up question: ${res.follow_up}`
+              );
+            }
+          }, 2400);
+        }
       }
     };
-    rec.onerror = () => setListening(false);
-    rec.onend = () => setListening(false);
+    rec.onerror = () => stopMic();
+    rec.onend = () => {
+      setInterimText('');
+      setListening(false);
+    };
     recognitionRef.current = rec;
     setListening(true);
     rec.start();
@@ -148,6 +237,7 @@ export default function InterviewRoom({
     Boolean(window.SpeechRecognition || window.webkitSpeechRecognition);
 
   const handleStepSwitch = (idx) => {
+    stopMic();
     setShowHint(false);
     setShowSample(false);
     setFollowUpDraft('');
@@ -323,14 +413,29 @@ export default function InterviewRoom({
                 </button>
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={handsFreeVoice}
+                  onClick={() => setHandsFreeVoice((v) => !v)}
+                  title="Auto-evaluate on 2.4s pause & speak feedback aloud"
+                  className={`rounded-lg border px-2 py-1.5 text-[11px] font-medium transition ${
+                    handsFreeVoice
+                      ? 'border-emerald-400/40 bg-emerald-500/15 text-emerald-200'
+                      : 'border-white/10 bg-white/[0.04] text-slate-400 hover:text-white'
+                  }`}
+                >
+                  Hands-Free {handsFreeVoice ? 'ON' : 'OFF'}
+                </button>
+
                 <button
                   type="button"
                   disabled={!speechSupported}
                   onClick={toggleMic}
                   title={
                     speechSupported
-                      ? 'Toggle live voice-to-text dictation'
+                      ? 'Low-data live speech dictation (~3 KB/min, auto-closes on silence)'
                       : 'Voice input requires Chrome or Edge Web Speech API'
                   }
                   className={`flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition ${
@@ -352,6 +457,16 @@ export default function InterviewRoom({
                 </button>
               </div>
             </div>
+
+            {listening && (
+              <div className="flex items-center justify-between gap-2 rounded-xl border border-sky-400/30 bg-sky-500/10 px-3 py-2 text-xs text-sky-100">
+                <span className="truncate">
+                  <strong className="text-sky-300">Hearing live:</strong>{' '}
+                  {interimText || 'Speak naturally — pauses >2.4s trigger instant reply'}
+                </span>
+                <span className="shrink-0 text-[10px] text-slate-400">Low-Data Text</span>
+              </div>
+            )}
 
             {composerTab === 'answer' ? (
               <textarea
@@ -404,7 +519,7 @@ export default function InterviewRoom({
 
               <button
                 type="button"
-                onClick={onSubmitAnswer}
+                onClick={() => onSubmitAnswer()}
                 disabled={evaluating || !answerText.trim()}
                 className="flex items-center gap-2 rounded-xl bg-gradient-to-r from-sky-500 to-indigo-600 px-5 py-2.5 text-xs font-semibold text-white shadow-lg shadow-sky-500/25 transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50"
               >

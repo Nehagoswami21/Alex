@@ -60,15 +60,48 @@ def compute_verdict(avg_score: float, answered_count: int) -> dict:
     }
 
 
+CONCEPT_SYNONYMS: dict[str, tuple[str, ...]] = {
+    "idempotency key": ("idempotency", "unique key", "request id", "dedupe", "deduplicate", "unique token"),
+    "unique constraint": ("unique index", "primary key", "prevent duplicate", "db constraint"),
+    "transaction": ("atomic", "acid", "commit", "rollback"),
+    "explain analyze": ("query plan", "execution plan", "explain plan", "slow query"),
+    "composite index": ("multi-column index", "compound index", "covering index"),
+    "pagination": ("cursor", "keyset", "offset limit", "page size"),
+    "exponential backoff": ("backoff", "double the delay", "increasing delay", "wait longer"),
+    "dead-letter": ("dlq", "dead letter", "failed queue", "poison queue"),
+    "token bucket": ("rate limit", "leaky bucket", "refill rate"),
+    "sliding window": ("rolling window", "moving window", "time window"),
+    "chunking": ("split text", "chunks", "split document", "segment"),
+    "grounding": ("hallucinat", "evidence", "source context", "abstain"),
+    "doubly linked list": ("linked list", "prev and next", "prev pointer", "next pointer"),
+    "hash map": ("dictionary", "dict", "hashmap", "hash table"),
+    "hmac": ("shared secret", "webhook secret", "verify signature", "sha256"),
+    "rbac": ("role", "admin role", "permission", "access control", "authorization"),
+    "401": ("unauthorized", "unauthenticated", "missing token", "invalid token"),
+    "403": ("forbidden", "access denied", "permission denied"),
+    "429": ("too many requests", "rate limited", "throttled"),
+    "event loop": ("single thread", "main thread", "non-blocking", "async loop"),
+    "blocking": ("synchronous", "stalls", "freezes", "blocks thread"),
+    "expand and contract": ("dual write", "backward compatible", "two step migration"),
+    "abortcontroller": ("cancel request", "abort fetch", "stale request"),
+    "httponly": ("http only", "not readable by js", "xss safe"),
+}
+
+
+def _concept_matched(concept: str, lower_text: str) -> bool:
+    candidates = (concept, *CONCEPT_SYNONYMS.get(concept.lower(), ()))
+    return any(
+        re.search(rf"(?<![a-z0-9]){re.escape(term)}(?![a-z0-9])", lower_text)
+        for term in candidates
+    )
+
+
 def _evaluate_deterministic(question: dict, answer_text: str, code_notes: str = "") -> dict:
     combined = f"{answer_text or ''}\n{code_notes or ''}".strip()
     lower = combined.lower()
     concepts = question.get("concepts", [])
 
-    matched = [
-        c for c in concepts
-        if re.search(rf"(?<![a-z0-9]){re.escape(c)}(?![a-z0-9])", lower)
-    ]
+    matched = [c for c in concepts if _concept_matched(c, lower)]
     missed = [c for c in concepts if c not in matched]
 
     word_count = len(re.findall(r"\b\w+\b", combined))

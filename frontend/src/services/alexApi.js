@@ -5,6 +5,40 @@ const SESSIONS_KEY = 'alex_sessions_v2';
 
 const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
+const CONCEPT_SYNONYMS = {
+  'idempotency key': ['idempotency', 'unique key', 'request id', 'dedupe', 'deduplicate', 'unique token'],
+  'unique constraint': ['unique index', 'primary key', 'prevent duplicate', 'db constraint'],
+  transaction: ['atomic', 'acid', 'commit', 'rollback'],
+  'explain analyze': ['query plan', 'execution plan', 'explain plan', 'slow query'],
+  'composite index': ['multi-column index', 'compound index', 'covering index'],
+  pagination: ['cursor', 'keyset', 'offset limit', 'page size'],
+  'exponential backoff': ['backoff', 'double the delay', 'increasing delay', 'wait longer'],
+  'dead-letter': ['dlq', 'dead letter', 'failed queue', 'poison queue'],
+  'token bucket': ['rate limit', 'leaky bucket', 'refill rate'],
+  'sliding window': ['rolling window', 'moving window', 'time window'],
+  chunking: ['split text', 'chunks', 'split document', 'segment'],
+  grounding: ['hallucinat', 'evidence', 'source context', 'abstain'],
+  'doubly linked list': ['linked list', 'prev and next', 'prev pointer', 'next pointer'],
+  'hash map': ['dictionary', 'dict', 'hashmap', 'hash table'],
+  hmac: ['shared secret', 'webhook secret', 'verify signature', 'sha256'],
+  rbac: ['role', 'admin role', 'permission', 'access control', 'authorization'],
+  '401': ['unauthorized', 'unauthenticated', 'missing token', 'invalid token'],
+  '403': ['forbidden', 'access denied', 'permission denied'],
+  '429': ['too many requests', 'rate limited', 'throttled'],
+  'event loop': ['single thread', 'main thread', 'non-blocking', 'async loop'],
+  blocking: ['synchronous', 'stalls', 'freezes', 'blocks thread'],
+  'expand and contract': ['dual write', 'backward compatible', 'two step migration'],
+  abortcontroller: ['cancel request', 'abort fetch', 'stale request'],
+  httponly: ['http only', 'not readable by js', 'xss safe'],
+};
+
+function matchesConcept(concept, lowerText) {
+  const candidates = [concept, ...(CONCEPT_SYNONYMS[concept.toLowerCase()] || [])];
+  return candidates.some((term) =>
+    new RegExp(`(^|[^a-z0-9])${escapeRegex(term)}([^a-z0-9]|$)`, 'i').test(lowerText)
+  );
+}
+
 export function computeVerdict(avgScore) {
   if (avgScore >= 85) return 'Strong Hire';
   if (avgScore >= 72) return 'Hire';
@@ -61,9 +95,7 @@ export function evaluateDeterministic(question, answerText, codeNotes = '') {
   const lower = combined.toLowerCase();
   const concepts = question.concepts || [];
 
-  const matched = concepts.filter((c) =>
-    new RegExp(`(^|[^a-z0-9])${escapeRegex(c)}([^a-z0-9]|$)`, 'i').test(lower)
-  );
+  const matched = concepts.filter((c) => matchesConcept(c, lower));
   const missed = concepts.filter((c) => !matched.includes(c));
 
   const words = (combined.match(/\b\w+\b/g) || []).length;
@@ -193,33 +225,41 @@ function buildLocalReport(session) {
 }
 
 let backendReachableCache = null;
+let healthCheckPromise = null;
 
 async function isBackendAvailable() {
   if (import.meta.env?.MODE === 'test' && !API_BASE) {
     return false;
   }
   if (backendReachableCache !== null) return backendReachableCache;
-  try {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 1400);
-    const res = await fetch(`${API_BASE}/health`, { signal: controller.signal });
-    clearTimeout(timer);
-    if (!res.ok) {
+  if (healthCheckPromise) return healthCheckPromise;
+
+  healthCheckPromise = (async () => {
+    try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 900);
+      const res = await fetch(`${API_BASE}/health`, { signal: controller.signal });
+      clearTimeout(timer);
+      if (!res.ok) {
+        backendReachableCache = false;
+        return false;
+      }
+      const data = await res.json();
+      backendReachableCache = Boolean(data?.status === 'ok' && data?.total_questions);
+      return backendReachableCache;
+    } catch {
       backendReachableCache = false;
       return false;
+    } finally {
+      healthCheckPromise = null;
     }
-    const data = await res.json();
-    backendReachableCache = Boolean(data?.status === 'ok' && data?.total_questions);
-    return backendReachableCache;
-  } catch {
-    backendReachableCache = false;
-    return false;
-  }
+  })();
+
+  return healthCheckPromise;
 }
 
 export const alexApi = {
   async checkHealth() {
-    backendReachableCache = null;
     const online = await isBackendAvailable();
     return online
       ? { connected: true, mode: 'FastAPI + SQLite' }

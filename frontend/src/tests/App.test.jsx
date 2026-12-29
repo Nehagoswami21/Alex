@@ -91,4 +91,27 @@ describe('Alex v2 End-to-End Interview Studio', () => {
       expect(screen.getByText(/冪等なREST API設計/i)).toBeInTheDocument();
     });
   });
+
+  test('scores conversational spoken synonyms fairly in Free Offline Mode', async () => {
+    render(<App />);
+
+    fireEvent.click(await screen.findByRole('button', { name: /Start Interview Session/i }));
+    await waitFor(() => {
+      expect(screen.getByText(/Hands-Free ON/i)).toBeInTheDocument();
+    });
+
+    const box = screen.getByPlaceholderText(/Explain your architecture/i);
+    fireEvent.change(box, {
+      target: {
+        value:
+          'We store a unique token per request inside an atomic acid db check so network retry calls never double charge or break status code consistency.',
+      },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Evaluate Answer/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/✓ idempotency key/i)).toBeInTheDocument();
+      expect(screen.getByText(/✓ transaction/i)).toBeInTheDocument();
+    });
+  });
 });
