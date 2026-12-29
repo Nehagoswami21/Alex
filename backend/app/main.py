@@ -33,6 +33,16 @@ class SessionCreate(BaseModel):
     job_description: str = Field(default="")
     resume_text: str = Field(default="")
     proctored_mode: bool = Field(default=False)
+    custom_questions: list[dict] = Field(default_factory=list)
+
+
+class FollowUpSubmit(BaseModel):
+    question_id: str
+    follow_up_answer: str = Field(..., min_length=1)
+    follow_up_score: int = Field(..., ge=0, le=100)
+    follow_up_feedback: str = Field(default="")
+    boosted_score: Optional[int] = Field(default=None, ge=0, le=100)
+    boosted_grade: Optional[str] = Field(default=None)
 
 
 class SessionComplete(BaseModel):
@@ -65,11 +75,15 @@ def list_all_questions(track: str = "all", difficulty: str = "all"):
 @app.post("/api/sessions", status_code=201)
 def create_session(payload: SessionCreate):
     track = payload.track if (payload.track in QUESTION_BANK or payload.track == "all") else "backend"
-    questions = get_questions_for_session(
-        track,
-        payload.difficulty,
-        f"{payload.job_description}\n{payload.resume_text}",
-        limit=payload.question_count,
+    questions = (
+        payload.custom_questions[: payload.question_count]
+        if payload.custom_questions
+        else get_questions_for_session(
+            track,
+            payload.difficulty,
+            f"{payload.job_description}\n{payload.resume_text}",
+            limit=payload.question_count,
+        )
     )
     q_ids = [q["id"] for q in questions]
 
@@ -78,9 +92,9 @@ def create_session(payload: SessionCreate):
             """
             INSERT INTO interview_sessions (
                 candidate_name, role_title, track, difficulty, language,
-                question_count, job_description, resume_text, question_ids, proctored_mode
+                question_count, job_description, resume_text, question_ids, questions_json, proctored_mode
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 payload.candidate_name.strip(),
@@ -92,6 +106,7 @@ def create_session(payload: SessionCreate):
                 payload.job_description,
                 payload.resume_text,
                 json.dumps(q_ids),
+                json.dumps(questions),
                 1 if payload.proctored_mode else 0,
             ),
         )
@@ -177,6 +192,39 @@ def submit_answer(
     return result
 
 
+@app.post("/api/sessions/{session_id}/followup")
+def submit_follow_up(session_id: int, payload: FollowUpSubmit):
+    with get_conn() as conn:
+        row = conn.execute(
+            "SELECT id FROM interview_answers WHERE session_id = ? AND question_id = ?",
+            (session_id, payload.question_id),
+        ).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="Answer not found for follow-up update")
+        conn.execute(
+            """
+            UPDATE interview_answers
+            SET follow_up_answer = ?,
+                follow_up_score = ?,
+                follow_up_feedback = ?,
+                overall_score = COALESCE(?, overall_score),
+                grade = COALESCE(?, grade)
+            WHERE session_id = ? AND question_id = ?
+            """,
+            (
+                payload.follow_up_answer,
+                payload.follow_up_score,
+                payload.follow_up_feedback,
+                payload.boosted_score,
+                payload.boosted_grade,
+                session_id,
+                payload.question_id,
+            ),
+        )
+        conn.commit()
+    return {"status": "saved"}
+
+
 @app.post("/api/sessions/{session_id}/complete")
 def complete_session(session_id: int, payload: Optional[SessionComplete] = None):
     proctoring_json = json.dumps(payload.proctoring_summary if payload else {})
@@ -208,7 +256,8 @@ def get_session_report(session_id: int):
         ).fetchall()
 
     q_ids = json.loads(session["question_ids"] or "[]")
-    questions = [q for qid in q_ids if (q := find_question(qid)) is not None]
+    stored_questions = json.loads(session["questions_json"] or "[]")
+    questions = stored_questions if stored_questions else [q for qid in q_ids if (q := find_question(qid)) is not None]
 
     parsed_answers = []
     missed_freq = {}

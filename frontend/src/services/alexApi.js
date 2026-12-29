@@ -1,4 +1,5 @@
 import { DEMO_SHOWCASE_SESSIONS, QUESTION_BANK, TRACKS } from '../data/questions';
+import { getLanguageMeta } from '../data/languages';
 import { generateResumeQuestions, parseResumeProfile } from '../utils/resumeParser';
 
 const API_BASE = (import.meta.env?.VITE_API_URL || '').replace(/\/$/, '');
@@ -131,30 +132,15 @@ export function evaluateDeterministic(question, answerText, codeNotes = '', lang
 
   const missedSummary = missed.slice(0, 3).join(', ') || 'failure recovery and scaling constraints';
   const matchedSummary = matched.slice(0, 3).join(', ');
+  const meta = getLanguageMeta(language);
   let feedback;
 
-  if (language === 'ja') {
-    if (overall_score >= 82) {
-      feedback = `丁寧かつ的確なご回答です。設計意図とトレードオフが明確に整理されています。${
-        missed.length ? `さらなる完成度向上のため、${missed.slice(0, 2).join('・')}についても言及いただくと盤石です。` : ''
-      }`;
-    } else if (overall_score >= 60) {
-      feedback = `ご回答ありがとうございます。${
-        matchedSummary ? `${matchedSummary}などの要点は適切に押さえられています。` : '基本的な方向性は適切です。'
-      }一方で率直に申し上げますと、より高い評価には${missedSummary}や本番障害時の考慮を具体的に補足いただく必要がございます。`;
-    } else {
-      feedback = `ご回答ありがとうございます。率直に申し上げて、現時点では技術面接の基準に対して説明が短く、${missedSummary}といった中核要素が不足しています。具体的な設計手順と例外処理まで順を追ってご説明ください。`;
-    }
-  } else if (overall_score >= 82) {
-    feedback = `Thank you—well structured and thorough. You explained core mechanisms and production safeguards clearly.${
-      missed.length ? ` To polish this even further, briefly touch on ${missed.slice(0, 2).join(', ')}.` : ''
-    }`;
+  if (overall_score >= 82) {
+    feedback = meta.strongFeedback(missed);
   } else if (overall_score >= 60) {
-    feedback = `Thank you for the response—${
-      matchedSummary ? `you covered solid points (${matchedSummary}). ` : 'you have a workable starting point. '
-    }Candidly, to meet a strong-hire bar, your explanation needs deeper detail on ${missedSummary} and concrete reliability trade-offs.`;
+    feedback = meta.midFeedback(matchedSummary, missedSummary);
   } else {
-    feedback = `Thank you for answering. To be completely honest, this response is too brief for a real engineering interview and misses key mechanisms such as ${missedSummary}. Please walk step-by-step through the design and failure handling.`;
+    feedback = meta.briefFeedback(missedSummary);
   }
 
   return {
@@ -168,7 +154,7 @@ export function evaluateDeterministic(question, answerText, codeNotes = '', lang
     missed_concepts: missed.slice(0, 5),
     feedback,
     sample_answer: question.sample_answer,
-    follow_up: language === 'ja' && question.prompt_ja ? `${question.follow_up}` : question.follow_up,
+    follow_up: question.follow_up,
     source: 'Alex Local Rubric Engine (Free Offline Mode)',
   };
 }
@@ -321,7 +307,10 @@ export const alexApi = {
         const res = await fetch(`${API_BASE}/api/sessions`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(normalized),
+          body: JSON.stringify({
+            ...normalized,
+            custom_questions: resumeQs?.length ? resumeQs : [],
+          }),
         });
         if (res.ok) {
           const data = await res.json();
@@ -380,15 +369,13 @@ export const alexApi = {
       return await res.json();
     }
 
-    const lang = session?.language === 'ja' ? 'ja' : 'en';
+    const lang = session?.language || 'en';
+    const meta = getLanguageMeta(lang);
     let result;
     if (cleanKey && !cleanKey.startsWith('your_')) {
       const url =
         'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent';
-      const toneNote =
-        lang === 'ja'
-          ? 'Use polite, respectful Japanese (Keigo / です・ます) for feedback and follow_up.'
-          : 'Use polite, respectful, and professional English for feedback and follow_up.';
+      const toneNote = `Respond in polite, respectful ${meta.nativeName} (${meta.register}) for feedback and follow_up.`;
       const prompt = `Evaluate this engineering interview response honestly, politely, and candidly (never flatter vague or brief answers; clearly note both strengths and concrete technical gaps). ${toneNote} Return ONLY JSON with keys overall_score, accuracy_score, depth_score, clarity_score, edge_cases_score (0-100 ints), feedback (2 sentences), follow_up (1 polite question).\nQuestion: ${question.prompt}\nAnswer: ${answer_text}\nCode/Design Notes: ${code_notes || 'None'}`;
       const resp = await fetch(url, {
         method: 'POST',
@@ -472,26 +459,38 @@ export const alexApi = {
       100,
       Math.max(40, Math.round(45 + Math.min(baseWords, 40) * 0.8 + matchesProbe * 6 + (hasDepth ? 18 : 0)))
     );
-    const lang = session?.language === 'ja' ? 'ja' : 'en';
+    const lang = session?.language || 'en';
+    const meta = getLanguageMeta(lang);
     const follow_up_feedback =
-      lang === 'ja'
-        ? follow_up_score >= 80
-          ? '的確で論理的な補足ご説明です。エッジケースへの配慮が十分になされています。'
-          : 'ご回答ありがとうございます。率直に申し上げますと、遅延・障害復旧・セキュリティ面の根拠をさらに明確にしていただくとより説得力が増します。'
-        : follow_up_score >= 80
-          ? 'Thank you—clear, decisive follow-up defense addressing interviewer edge-case constraints.'
-          : 'Thank you for the attempt. Candidly, tie your rationale more explicitly to latency, failure recovery, or security trade-offs.';
+      follow_up_score >= 80 ? meta.followUpGood : meta.followUpImprove;
 
     const bonus = follow_up_score >= 80 ? 6 : follow_up_score >= 65 ? 3 : 1;
     const boostedScore = Math.min(100, (currentEval?.overall_score || 60) + bonus);
+    const boostedGrade =
+      boostedScore >= 90 ? 'S' : boostedScore >= 80 ? 'A' : boostedScore >= 65 ? 'B' : 'C';
     const updatedEval = {
       ...currentEval,
       overall_score: boostedScore,
-      grade: boostedScore >= 90 ? 'S' : boostedScore >= 80 ? 'A' : boostedScore >= 65 ? 'B' : 'C',
+      grade: boostedGrade,
       follow_up_answer: clean,
       follow_up_score,
       follow_up_feedback,
     };
+
+    if (session?.source_mode === 'backend') {
+      await fetch(`${API_BASE}/api/sessions/${session.session_id}/followup`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          question_id: question.id,
+          follow_up_answer: clean,
+          follow_up_score,
+          follow_up_feedback,
+          boosted_score: boostedScore,
+          boosted_grade: boostedGrade,
+        }),
+      }).catch(() => {});
+    }
 
     const sessions = readLocalSessions();
     const idx = sessions.findIndex((s) => s.id === session?.session_id);
@@ -706,6 +705,37 @@ export const alexApi = {
     const a = document.createElement('a');
     a.href = url;
     a.download = `alex-report-${report.session.id}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  },
+
+  exportAnalyticsCsv(sessions = []) {
+    const header = ['Session ID', 'Candidate', 'Role', 'Track', 'Difficulty', 'Language', 'Answered', 'Total Questions', 'Avg Score (%)', 'Status', 'Created At'];
+    const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const rows = sessions.map((s) =>
+      [
+        s.id,
+        s.candidate_name,
+        s.role_title,
+        s.track,
+        s.difficulty,
+        s.language,
+        s.answer_count,
+        s.question_count,
+        s.avg_score,
+        s.status,
+        s.created_at,
+      ]
+        .map(esc)
+        .join(',')
+    );
+    const blob = new Blob([[header.join(','), ...rows].join('\n')], {
+      type: 'text/csv;charset=utf-8',
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'alex-analytics-history.csv';
     a.click();
     URL.revokeObjectURL(url);
   },

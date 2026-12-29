@@ -26,6 +26,7 @@ def init_db() -> None:
                 job_description TEXT DEFAULT '',
                 resume_text TEXT DEFAULT '',
                 question_ids TEXT DEFAULT '[]',
+                questions_json TEXT DEFAULT '[]',
                 proctored_mode INTEGER DEFAULT 0,
                 proctoring_summary TEXT DEFAULT '{}',
                 status TEXT DEFAULT 'in_progress',
@@ -38,6 +39,8 @@ def init_db() -> None:
             conn.execute("ALTER TABLE interview_sessions ADD COLUMN proctored_mode INTEGER DEFAULT 0")
         if "proctoring_summary" not in cols:
             conn.execute("ALTER TABLE interview_sessions ADD COLUMN proctoring_summary TEXT DEFAULT '{}'")
+        if "questions_json" not in cols:
+            conn.execute("ALTER TABLE interview_sessions ADD COLUMN questions_json TEXT DEFAULT '[]'")
         conn.execute(
             """
             CREATE TABLE IF NOT EXISTS interview_answers (
@@ -57,11 +60,21 @@ def init_db() -> None:
                 missed_concepts TEXT NOT NULL,
                 feedback TEXT NOT NULL,
                 source TEXT NOT NULL,
+                follow_up_answer TEXT DEFAULT '',
+                follow_up_score INTEGER DEFAULT 0,
+                follow_up_feedback TEXT DEFAULT '',
                 created_at TEXT DEFAULT CURRENT_TIMESTAMP,
                 FOREIGN KEY (session_id) REFERENCES interview_sessions (id) ON DELETE CASCADE
             )
             """
         )
+        ans_cols = {row[1] for row in conn.execute("PRAGMA table_info(interview_answers)").fetchall()}
+        if "follow_up_answer" not in ans_cols:
+            conn.execute("ALTER TABLE interview_answers ADD COLUMN follow_up_answer TEXT DEFAULT ''")
+        if "follow_up_score" not in ans_cols:
+            conn.execute("ALTER TABLE interview_answers ADD COLUMN follow_up_score INTEGER DEFAULT 0")
+        if "follow_up_feedback" not in ans_cols:
+            conn.execute("ALTER TABLE interview_answers ADD COLUMN follow_up_feedback TEXT DEFAULT ''")
         conn.commit()
 
 

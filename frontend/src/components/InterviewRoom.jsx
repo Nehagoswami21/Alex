@@ -17,6 +17,7 @@ import {
   VolumeX,
 } from 'lucide-react';
 import CameraProctorPanel from './CameraProctorPanel';
+import { getLanguageMeta } from '../data/languages';
 import { analyzeSpeakingDelivery } from '../utils/postureAnalyzer';
 
 function ScoreBar({ label, value }) {
@@ -73,10 +74,12 @@ export default function InterviewRoom({
   const [speaking, setSpeaking] = useState(false);
   const [listening, setListening] = useState(false);
   const [handsFreeVoice, setHandsFreeVoice] = useState(true);
+  const [paceRecording, setPaceRecording] = useState(false);
   const [interimText, setInterimText] = useState('');
   const [followUpDraft, setFollowUpDraft] = useState('');
   const recognitionRef = useRef(null);
   const micStartRef = useRef(0);
+  const paceStartRef = useRef(0);
   const answerRef = useRef(answerText);
   const silenceEvalTimerRef = useRef(null);
   const idleStopTimerRef = useRef(null);
@@ -114,18 +117,20 @@ export default function InterviewRoom({
     };
   }, [stopMic]);
 
+  const langMeta = getLanguageMeta(language);
+
   const speakText = useCallback(
     (textToSpeak) => {
       if (!('speechSynthesis' in window) || !textToSpeak) return;
       window.speechSynthesis.cancel();
       const utterance = new SpeechSynthesisUtterance(textToSpeak);
-      utterance.lang = language === 'ja' ? 'ja-JP' : 'en-US';
+      utterance.lang = langMeta.locale;
       utterance.onend = () => setSpeaking(false);
       utterance.onerror = () => setSpeaking(false);
       setSpeaking(true);
       window.speechSynthesis.speak(utterance);
     },
-    [language]
+    [langMeta.locale]
   );
 
   const questions = session?.questions || [];
@@ -136,7 +141,12 @@ export default function InterviewRoom({
 
   if (!session || !question) return null;
 
-  const promptText = language === 'ja' && question.prompt_ja ? question.prompt_ja : question.prompt;
+  const promptText =
+    language === 'ja' && question.prompt_ja
+      ? question.prompt_ja
+      : language === 'en'
+        ? question.prompt
+        : `${langMeta.promptPrefix}${question.prompt}`;
   const wordCount = (answerText || '').trim() ? (answerText || '').trim().split(/\s+/).length : 0;
 
   const toggleSpeak = () => {
@@ -157,7 +167,7 @@ export default function InterviewRoom({
       return;
     }
     const rec = new SpeechRec();
-    rec.lang = language === 'ja' ? 'ja-JP' : 'en-US';
+    rec.lang = langMeta.locale;
     rec.continuous = true;
     rec.interimResults = true;
     micStartRef.current = Date.now();
@@ -207,10 +217,7 @@ export default function InterviewRoom({
             stopMic();
             const res = await onSubmitAnswer(answerRef.current);
             if (res && handsFreeRef.current) {
-              const spokenReply =
-                language === 'ja'
-                  ? `評価スコアは${res.overall_score}パーセント、ランク${res.grade}です。${res.feedback} 続いて、追加のご質問です。${res.follow_up}`
-                  : `Thank you. Score ${res.overall_score} percent, grade ${res.grade}. ${res.feedback} Follow-up question: ${res.follow_up}`;
+              const spokenReply = `${langMeta.spokenPrefix(res.overall_score, res.grade)} ${res.feedback} ${langMeta.followUpPrefix} ${res.follow_up}`;
               speakText(spokenReply);
             }
           }, 2400);
@@ -431,24 +438,47 @@ export default function InterviewRoom({
                   Hands-Free {handsFreeVoice ? 'ON' : 'OFF'}
                 </button>
 
-                <button
-                  type="button"
-                  disabled={!speechSupported}
-                  onClick={toggleMic}
-                  title={
-                    speechSupported
-                      ? 'Low-data live speech dictation (~3 KB/min, auto-closes on silence)'
-                      : 'Voice input requires Chrome or Edge Web Speech API'
-                  }
-                  className={`flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition ${
-                    listening
-                      ? 'border-rose-400/50 bg-rose-500/20 text-rose-200'
-                      : 'border-white/10 bg-white/[0.05] text-slate-300 hover:bg-white/10 disabled:opacity-45'
-                  }`}
-                >
-                  {listening ? <MicOff className="h-3.5 w-3.5" /> : <Mic className="h-3.5 w-3.5 text-sky-400" />}
-                  <span>{listening ? 'Stop Mic' : 'Speak'}</span>
-                </button>
+                {speechSupported ? (
+                  <button
+                    type="button"
+                    onClick={toggleMic}
+                    title="Low-data live speech dictation (~3 KB/min, auto-closes on silence)"
+                    className={`flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition ${
+                      listening
+                        ? 'border-rose-400/50 bg-rose-500/20 text-rose-200'
+                        : 'border-white/10 bg-white/[0.05] text-slate-300 hover:bg-white/10'
+                    }`}
+                  >
+                    {listening ? <MicOff className="h-3.5 w-3.5" /> : <Mic className="h-3.5 w-3.5 text-sky-400" />}
+                    <span>{listening ? 'Stop Mic' : 'Speak'}</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!paceRecording) {
+                        paceStartRef.current = Date.now();
+                        setPaceRecording(true);
+                      } else {
+                        setPaceRecording(false);
+                        const delivery = analyzeSpeakingDelivery(
+                          answerText,
+                          Date.now() - paceStartRef.current
+                        );
+                        if (delivery && onSpeechSample) onSpeechSample(delivery);
+                      }
+                    }}
+                    title="Speak your typed response aloud to measure WPM & filler cadence in any browser"
+                    className={`flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition ${
+                      paceRecording
+                        ? 'border-rose-400/50 bg-rose-500/20 text-rose-200'
+                        : 'border-white/10 bg-white/[0.05] text-slate-300 hover:bg-white/10'
+                    }`}
+                  >
+                    <Timer className="h-3.5 w-3.5 text-sky-400" />
+                    <span>{paceRecording ? 'Stop Pace Check' : 'Time Spoken Pace'}</span>
+                  </button>
+                )}
 
                 <button
                   type="button"

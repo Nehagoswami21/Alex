@@ -1,5 +1,5 @@
 import React from 'react';
-import { Activity, Award, BarChart3, Eye, PlusCircle, Trash2 } from 'lucide-react';
+import { Activity, Award, BarChart3, Download, Eye, PlusCircle, Trash2 } from 'lucide-react';
 import { TRACKS } from '../data/questions';
 import {
   AxisComparisonChart,
@@ -14,6 +14,7 @@ export default function AnalyticsView({
   onDeleteSession,
   onClearDemo,
   onLoadDemo,
+  onExportCsv,
   onStartNew,
 }) {
   const trackLabel = (id) => TRACKS.find((t) => t.id === id)?.short || id;
@@ -44,6 +45,16 @@ export default function AnalyticsView({
               className="rounded-xl border border-indigo-400/30 bg-indigo-500/15 px-3.5 py-2 text-xs font-medium text-indigo-200 transition hover:bg-indigo-500/25"
             >
               Load Demo Data
+            </button>
+          )}
+          {sessions.length > 0 && (
+            <button
+              type="button"
+              onClick={onExportCsv}
+              className="flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.05] px-3.5 py-2 text-xs font-medium text-slate-200 transition hover:bg-white/10"
+            >
+              <Download className="h-3.5 w-3.5 text-sky-400" />
+              <span>Export CSV</span>
             </button>
           )}
           <button

@@ -52,6 +52,19 @@ def test_end_to_end_interview_lifecycle(tmp_path, monkeypatch):
     assert ev["overall_score"] >= 65
     assert ev["grade"] in ("S", "A", "B")
 
+    fu = client.post(
+        f"/api/sessions/{session_id}/followup",
+        json={
+            "question_id": "be-1",
+            "follow_up_answer": "Expire keys after 24h TTL with a Redis lock.",
+            "follow_up_score": 90,
+            "follow_up_feedback": "Clear follow-up defense.",
+            "boosted_score": min(100, ev["overall_score"] + 4),
+            "boosted_grade": "A",
+        },
+    )
+    assert fu.status_code == 200
+
     completed = client.post(
         f"/api/sessions/{session_id}/complete",
         json={

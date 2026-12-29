@@ -82,16 +82,25 @@ export function analyzeVideoFrame(videoEl, canvasEl, prevCentroid = null) {
   const motionDelta = prevCentroid
     ? Math.hypot(cx - prevCentroid.x, cy - prevCentroid.y)
     : 0;
-  const posture_score = Math.max(
+  const presenceLow = fgWeightSum < 35 || avgCenterLum < 20;
+
+  let posture_score = Math.max(
     35,
     Math.min(
       100,
       Math.round(96 - shoulderImbalance * 75 - vertOffset * 120 - Math.min(0.15, motionDelta) * 90)
     )
   );
+  let adjFraming = framing_score;
+  if (presenceLow) {
+    posture_score = Math.min(posture_score, 42);
+    adjFraming = Math.min(adjFraming, 38);
+  }
 
   let status_hint = 'Great posture & eye-level framing';
-  if (lighting_score < 60) {
+  if (presenceLow) {
+    status_hint = 'Subject unclear/away — sit centered in front of the camera';
+  } else if (lighting_score < 60) {
     status_hint = 'Low / backlit lighting — face a soft light source';
   } else if (horizOffset > 0.14) {
     status_hint = 'Center yourself horizontally in the camera frame';
@@ -101,11 +110,13 @@ export function analyzeVideoFrame(videoEl, canvasEl, prevCentroid = null) {
     status_hint = 'Step slightly back so top headroom stays balanced';
   } else if (shoulderImbalance > 0.24) {
     status_hint = 'Square your shoulders evenly toward the camera';
+  } else if (motionDelta > 0.08) {
+    status_hint = 'Stay calm and steady while explaining trade-offs';
   }
 
   return {
     lighting_score,
-    framing_score,
+    framing_score: adjFraming,
     posture_score,
     status_hint,
     centroid: { x: cx, y: cy },

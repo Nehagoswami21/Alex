@@ -79,11 +79,11 @@ describe('Alex v2 End-to-End Interview Studio', () => {
   test('switches prompt language between English and Japanese in Setup and Interview Room', async () => {
     render(<App />);
 
-    const langBtn = await screen.findByTitle('Switch Interview Prompt & Speech Language');
-    expect(langBtn).toHaveTextContent('EN');
+    const langSelect = await screen.findByTitle('Switch Interview Prompt & Speech Language');
+    expect(langSelect.value).toBe('en');
 
-    fireEvent.click(langBtn);
-    expect(langBtn).toHaveTextContent('日本語');
+    fireEvent.change(langSelect, { target: { value: 'ja' } });
+    expect(langSelect.value).toBe('ja');
 
     fireEvent.click(screen.getByRole('button', { name: /Start Interview Session/i }));
 
@@ -158,6 +158,7 @@ describe('Alex v2 End-to-End Interview Studio', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /Analytics/i }));
     await waitFor(() => {
+      expect(screen.getByRole('button', { name: /Export CSV/i })).toBeInTheDocument();
       expect(screen.getByRole('button', { name: /Clear Demo Data/i })).toBeInTheDocument();
     });
 
@@ -168,17 +169,17 @@ describe('Alex v2 End-to-End Interview Studio', () => {
     });
   });
 
-  test('limits interview language strictly to English and Japanese and gives honest polite feedback', async () => {
+  test('supports 8 global languages cleanly and provides honest polite feedback across locales', async () => {
     render(<App />);
 
     const langGroup = await screen.findByRole('group', { name: /Select interview language/i });
-    expect(langGroup.querySelectorAll('button').length).toBe(2);
+    expect(langGroup.querySelectorAll('button').length).toBeGreaterThanOrEqual(8);
 
-    fireEvent.click(screen.getByRole('button', { name: /日本語 \(Keigo\)/i }));
+    fireEvent.click(screen.getByRole('button', { name: /हिन्दी/i }));
     fireEvent.click(screen.getByRole('button', { name: /Start Interview Session/i }));
 
     await waitFor(() => {
-      expect(screen.getByText(/冪等なREST API設計/i)).toBeInTheDocument();
+      expect(screen.getByText(/साक्षात्कार में आपका स्वागत है/i)).toBeInTheDocument();
     });
 
     const box = screen.getByPlaceholderText(/Explain your architecture/i);
@@ -186,7 +187,7 @@ describe('Alex v2 End-to-End Interview Studio', () => {
     fireEvent.click(screen.getByRole('button', { name: /Evaluate Answer/i }));
 
     await waitFor(() => {
-      expect(screen.getByText(/率直に申し上げて/i)).toBeInTheDocument();
+      expect(screen.getByText(/स्पष्ट रूप से कहें तो/i)).toBeInTheDocument();
     });
   });
 });

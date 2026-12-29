@@ -336,6 +336,7 @@ export default function App() {
             onDeleteSession={handleDeleteSession}
             onClearDemo={handleClearDemo}
             onLoadDemo={handleLoadDemo}
+            onExportCsv={() => alexApi.exportAnalyticsCsv(sessionsList)}
             onStartNew={() => setActiveView('setup')}
           />
         )}

@@ -7,6 +7,7 @@ import {
   Languages,
   Sparkles,
 } from 'lucide-react';
+import { SUPPORTED_LANGUAGES } from '../data/languages';
 
 export default function Navbar({
   activeView,
@@ -99,15 +100,22 @@ export default function Navbar({
             <span className="text-slate-300">{backendStatus.mode}</span>
           </div>
 
-          <button
-            type="button"
-            onClick={() => onLanguageChange(language === 'en' ? 'ja' : 'en')}
-            className="flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.05] px-2.5 py-1.5 text-xs font-medium text-slate-200 transition hover:bg-white/10"
-            title="Switch Interview Prompt & Speech Language"
-          >
+          <div className="flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.05] px-2.5 py-1 text-xs font-medium text-slate-200">
             <Languages className="h-3.5 w-3.5 text-sky-400" />
-            <span>{language === 'en' ? 'EN' : '日本語'}</span>
-          </button>
+            <select
+              aria-label="Navbar language switcher"
+              title="Switch Interview Prompt & Speech Language"
+              value={language}
+              onChange={(e) => onLanguageChange(e.target.value)}
+              className="cursor-pointer bg-transparent text-xs font-medium text-slate-100 outline-none"
+            >
+              {SUPPORTED_LANGUAGES.map((lang) => (
+                <option key={lang.id} value={lang.id} className="bg-slate-900 text-white">
+                  {lang.code} · {lang.label}
+                </option>
+              ))}
+            </select>
+          </div>
         </div>
       </div>
     </header>

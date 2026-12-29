@@ -15,6 +15,7 @@ import {
   X,
 } from 'lucide-react';
 import { DEMO_PROFILE, TRACKS } from '../data/questions';
+import { SUPPORTED_LANGUAGES } from '../data/languages';
 import { extractTextFromResumeFile, parseResumeProfile } from '../utils/resumeParser';
 
 export default function SetupView({
@@ -288,36 +289,33 @@ export default function SetupView({
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/10 pt-4">
-            <div>
+          <div className="space-y-2.5 border-t border-white/10 pt-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="flex items-center gap-1.5 text-xs font-medium text-slate-300">
                 <Languages className="h-3.5 w-3.5 text-sky-400" />
-                Interview Language (2 Languages Supported)
+                Interview Language ({SUPPORTED_LANGUAGES.length} Global Languages)
               </span>
-              <p className="mt-0.5 text-[10px] text-slate-400">
-                Polite &amp; professional tone with honest, constructive rubric feedback
-              </p>
+              <span className="text-[10px] text-slate-400">
+                Polite, professional tone with honest constructive evaluation
+              </span>
             </div>
             <div
               role="group"
               aria-label="Select interview language"
-              className="flex items-center gap-1 rounded-xl border border-white/10 bg-white/[0.04] p-1"
+              className="grid grid-cols-2 gap-1.5 sm:grid-cols-4"
             >
-              {[
-                { id: 'en', label: 'English' },
-                { id: 'ja', label: '日本語 (Keigo)' },
-              ].map((lang) => (
+              {SUPPORTED_LANGUAGES.map((lang) => (
                 <button
                   key={lang.id}
                   type="button"
                   onClick={() => onLanguageChange(lang.id)}
-                  className={`rounded-lg px-3 py-1.5 text-xs font-medium transition ${
+                  className={`rounded-lg px-2.5 py-1.5 text-left text-xs font-medium transition ${
                     language === lang.id
                       ? 'bg-sky-500/25 text-sky-200 ring-1 ring-sky-400/50'
-                      : 'text-slate-400 hover:text-white'
+                      : 'bg-white/[0.05] text-slate-400 hover:bg-white/[0.08] hover:text-white'
                   }`}
                 >
-                  {lang.label}
+                  <div className="truncate">{lang.nativeName}</div>
                 </button>
               ))}
             </div>
