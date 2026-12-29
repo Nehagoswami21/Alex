@@ -11,6 +11,7 @@ const quietOfflineProxy = (proxy) => {
 };
 
 export default defineConfig({
+  base: globalThis.process?.env?.VITE_BASE_PATH || '/',
   plugins: [react()],
   server: {
     proxy: {
