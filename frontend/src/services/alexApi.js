@@ -91,7 +91,7 @@ export function selectQuestionsLocally({
   return pool.slice(0, Math.max(1, Math.min(Number(question_count) || 5, pool.length)));
 }
 
-export function evaluateDeterministic(question, answerText, codeNotes = '') {
+export function evaluateDeterministic(question, answerText, codeNotes = '', language = 'en') {
   const combined = `${answerText || ''}\n${codeNotes || ''}`.trim();
   const lower = combined.toLowerCase();
   const concepts = question.concepts || [];
@@ -101,23 +101,27 @@ export function evaluateDeterministic(question, answerText, codeNotes = '') {
 
   const words = (combined.match(/\b\w+\b/g) || []).length;
   const coverage = concepts.length ? matched.length / concepts.length : 0.5;
+  const isTooBrief = words < 12;
 
-  const accuracy_score = Math.min(100, Math.max(20, Math.round(25 + coverage * 75)));
+  const accuracy_score = Math.min(
+    100,
+    Math.max(15, Math.round((isTooBrief ? 15 : 24) + coverage * 76))
+  );
   const hasTradeoffs = /(latency|tradeoff|trade-off|scale|because|compare|ms|fail|retry|o\(1\)|o\(n)/i.test(lower);
   const depth_score = Math.min(
     100,
-    Math.max(25, Math.round(30 + Math.min(words, 95) * 0.52 + (hasTradeoffs ? 16 : 0)))
+    Math.max(18, Math.round((isTooBrief ? 18 : 28) + Math.min(words, 95) * 0.54 + (hasTradeoffs ? 16 : 0)))
   );
   const sentences = (answerText || '').split(/[.!?]+/).filter((s) => s.trim()).length;
   const codeBonus = (codeNotes || '').trim().length >= 20 ? 10 : 0;
   const clarity_score = Math.min(
     100,
-    Math.max(30, Math.round(38 + Math.min(sentences, 5) * 10 + (words >= 25 ? 10 : 0) + codeBonus))
+    Math.max(22, Math.round((isTooBrief ? 24 : 36) + Math.min(sentences, 5) * 10 + (words >= 25 ? 10 : 0) + codeBonus))
   );
   const hasEdges = /(error|timeout|fallback|401|403|429|concurrent|duplicate|edge|security|dead-letter|dlq|lock)/i.test(lower);
   const edge_cases_score = Math.min(
     100,
-    Math.max(20, Math.round(34 + coverage * 40 + (hasEdges ? 26 : 0)))
+    Math.max(15, Math.round((isTooBrief ? 18 : 30) + coverage * 44 + (hasEdges ? 26 : 0)))
   );
 
   const overall_score = Math.round(
@@ -125,18 +129,32 @@ export function evaluateDeterministic(question, answerText, codeNotes = '') {
   );
   const grade = overall_score >= 90 ? 'S' : overall_score >= 80 ? 'A' : overall_score >= 65 ? 'B' : 'C';
 
+  const missedSummary = missed.slice(0, 3).join(', ') || 'failure recovery and scaling constraints';
+  const matchedSummary = matched.slice(0, 3).join(', ');
   let feedback;
-  if (overall_score >= 82) {
-    feedback =
-      'Strong production-grade answer covering core mechanics, architectural trade-offs, and failure handling.';
-  } else if (overall_score >= 62) {
-    feedback = `Solid structure. To elevate to Senior-bar depth, explicitly explain ${
-      missed.slice(0, 3).join(', ') || 'failure recovery and scaling constraints'
-    }.`;
+
+  if (language === 'ja') {
+    if (overall_score >= 82) {
+      feedback = `丁寧かつ的確なご回答です。設計意図とトレードオフが明確に整理されています。${
+        missed.length ? `さらなる完成度向上のため、${missed.slice(0, 2).join('・')}についても言及いただくと盤石です。` : ''
+      }`;
+    } else if (overall_score >= 60) {
+      feedback = `ご回答ありがとうございます。${
+        matchedSummary ? `${matchedSummary}などの要点は適切に押さえられています。` : '基本的な方向性は適切です。'
+      }一方で率直に申し上げますと、より高い評価には${missedSummary}や本番障害時の考慮を具体的に補足いただく必要がございます。`;
+    } else {
+      feedback = `ご回答ありがとうございます。率直に申し上げて、現時点では技術面接の基準に対して説明が短く、${missedSummary}といった中核要素が不足しています。具体的な設計手順と例外処理まで順を追ってご説明ください。`;
+    }
+  } else if (overall_score >= 82) {
+    feedback = `Thank you—well structured and thorough. You explained core mechanisms and production safeguards clearly.${
+      missed.length ? ` To polish this even further, briefly touch on ${missed.slice(0, 2).join(', ')}.` : ''
+    }`;
+  } else if (overall_score >= 60) {
+    feedback = `Thank you for the response—${
+      matchedSummary ? `you covered solid points (${matchedSummary}). ` : 'you have a workable starting point. '
+    }Candidly, to meet a strong-hire bar, your explanation needs deeper detail on ${missedSummary} and concrete reliability trade-offs.`;
   } else {
-    feedback = `Concise draft—expand on concrete implementation details and address ${
-      missed.slice(0, 4).join(', ') || 'key system mechanisms'
-    }.`;
+    feedback = `Thank you for answering. To be completely honest, this response is too brief for a real engineering interview and misses key mechanisms such as ${missedSummary}. Please walk step-by-step through the design and failure handling.`;
   }
 
   return {
@@ -150,7 +168,7 @@ export function evaluateDeterministic(question, answerText, codeNotes = '') {
     missed_concepts: missed.slice(0, 5),
     feedback,
     sample_answer: question.sample_answer,
-    follow_up: question.follow_up,
+    follow_up: language === 'ja' && question.prompt_ja ? `${question.follow_up}` : question.follow_up,
     source: 'Alex Local Rubric Engine (Free Offline Mode)',
   };
 }
@@ -362,11 +380,16 @@ export const alexApi = {
       return await res.json();
     }
 
+    const lang = session?.language === 'ja' ? 'ja' : 'en';
     let result;
     if (cleanKey && !cleanKey.startsWith('your_')) {
       const url =
         'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent';
-      const prompt = `Evaluate this engineering interview response strictly and return ONLY JSON with keys overall_score, accuracy_score, depth_score, clarity_score, edge_cases_score (0-100 ints), feedback (2 sentences), follow_up (1 question).\nQuestion: ${question.prompt}\nAnswer: ${answer_text}\nCode/Design Notes: ${code_notes || 'None'}`;
+      const toneNote =
+        lang === 'ja'
+          ? 'Use polite, respectful Japanese (Keigo / です・ます) for feedback and follow_up.'
+          : 'Use polite, respectful, and professional English for feedback and follow_up.';
+      const prompt = `Evaluate this engineering interview response honestly, politely, and candidly (never flatter vague or brief answers; clearly note both strengths and concrete technical gaps). ${toneNote} Return ONLY JSON with keys overall_score, accuracy_score, depth_score, clarity_score, edge_cases_score (0-100 ints), feedback (2 sentences), follow_up (1 polite question).\nQuestion: ${question.prompt}\nAnswer: ${answer_text}\nCode/Design Notes: ${code_notes || 'None'}`;
       const resp = await fetch(url, {
         method: 'POST',
         headers: {
@@ -392,7 +415,7 @@ export const alexApi = {
       const body = await resp.json();
       const raw = body?.candidates?.[0]?.content?.parts?.[0]?.text || '{}';
       const parsed = JSON.parse(raw.trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, ''));
-      const base = evaluateDeterministic(question, answer_text, code_notes);
+      const base = evaluateDeterministic(question, answer_text, code_notes, lang);
       const overall = Number(parsed.overall_score ?? base.overall_score);
       result = {
         ...base,
@@ -407,7 +430,7 @@ export const alexApi = {
         source: 'Gemini 2.5 Flash Rubric',
       };
     } else {
-      result = evaluateDeterministic(question, answer_text, code_notes);
+      result = evaluateDeterministic(question, answer_text, code_notes, lang);
     }
 
     const answerEntry = {
@@ -449,10 +472,15 @@ export const alexApi = {
       100,
       Math.max(40, Math.round(45 + Math.min(baseWords, 40) * 0.8 + matchesProbe * 6 + (hasDepth ? 18 : 0)))
     );
+    const lang = session?.language === 'ja' ? 'ja' : 'en';
     const follow_up_feedback =
-      follow_up_score >= 80
-        ? 'Clear, decisive follow-up defense addressing interviewer edge-case constraints.'
-        : 'Good follow-up attempt—tie your rationale directly to latency, failure recovery, or security trade-offs.';
+      lang === 'ja'
+        ? follow_up_score >= 80
+          ? '的確で論理的な補足ご説明です。エッジケースへの配慮が十分になされています。'
+          : 'ご回答ありがとうございます。率直に申し上げますと、遅延・障害復旧・セキュリティ面の根拠をさらに明確にしていただくとより説得力が増します。'
+        : follow_up_score >= 80
+          ? 'Thank you—clear, decisive follow-up defense addressing interviewer edge-case constraints.'
+          : 'Thank you for the attempt. Candidly, tie your rationale more explicitly to latency, failure recovery, or security trade-offs.';
 
     const bonus = follow_up_score >= 80 ? 6 : follow_up_score >= 65 ? 3 : 1;
     const boostedScore = Math.min(100, (currentEval?.overall_score || 60) + bonus);

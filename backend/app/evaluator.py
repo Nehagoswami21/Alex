@@ -106,36 +106,38 @@ def _evaluate_deterministic(question: dict, answer_text: str, code_notes: str = 
 
     word_count = len(re.findall(r"\b\w+\b", combined))
     coverage = (len(matched) / len(concepts)) if concepts else 0.5
+    is_brief = word_count < 12
 
-    accuracy_score = min(100, max(20, int(round(25 + coverage * 75))))
+    accuracy_score = min(100, max(15, int(round((15 if is_brief else 24) + coverage * 76))))
     has_tradeoffs = any(
         kw in lower for kw in ("latency", "tradeoff", "trade-off", "scale", "because", "compare", "ms", "fail", "retry", "o(n)", "o(1)")
     )
     depth_score = min(
         100,
-        max(25, int(round(30 + min(word_count, 90) * 0.55 + (15 if has_tradeoffs else 0)))),
+        max(18, int(round((18 if is_brief else 28) + min(word_count, 90) * 0.55 + (15 if has_tradeoffs else 0)))),
     )
     sentence_count = len([s for s in re.split(r"[.!?]+", answer_text or "") if s.strip()])
     clarity_score = min(
         100,
-        max(30, int(round(40 + min(sentence_count, 5) * 10 + (10 if word_count >= 25 else 0)))),
+        max(22, int(round((24 if is_brief else 36) + min(sentence_count, 5) * 10 + (10 if word_count >= 25 else 0)))),
     )
     edge_hit = any(
         kw in lower for kw in ("error", "timeout", "fallback", "401", "403", "429", "concurrent", "duplicate", "edge", "security", "crash")
     )
-    edge_cases_score = min(100, max(20, int(round(35 + coverage * 40 + (25 if edge_hit else 0)))))
+    edge_cases_score = min(100, max(15, int(round((18 if is_brief else 30) + coverage * 44 + (26 if edge_hit else 0)))))
 
     overall = int(round(
         accuracy_score * 0.4 + depth_score * 0.25 + clarity_score * 0.15 + edge_cases_score * 0.2
     ))
     grade = "S" if overall >= 90 else "A" if overall >= 80 else "B" if overall >= 65 else "C"
 
-    if overall >= 80:
-        feedback = "Strong technical response covering core mechanisms, trade-offs, and production safeguards."
+    missed_str = ", ".join(missed[:3]) or "edge cases and failure modes"
+    if overall >= 82:
+        feedback = "Thank you—well structured and thorough across core mechanisms, trade-offs, and production safeguards."
     elif overall >= 60:
-        feedback = f"Solid foundation. To reach senior-level depth, explicitly discuss {', '.join(missed[:3]) or 'edge cases and failure modes'}."
+        feedback = f"Thank you for your response. You have a sound foundation; candidly, stronger depth on {missed_str} is needed for a strong-hire bar."
     else:
-        feedback = f"Brief answer—expand with concrete architecture details and mention {', '.join(missed[:4]) or 'core implementation concepts'}."
+        feedback = f"Thank you for answering. Honestly, this response is too brief for an engineering screen and omits key concepts such as {missed_str}."
 
     return {
         "overall_score": overall,

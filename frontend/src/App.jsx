@@ -272,6 +272,8 @@ export default function App() {
           <SetupView
             config={config}
             onChange={setConfig}
+            language={language}
+            onLanguageChange={setLanguage}
             customGeminiKey={customGeminiKey}
             onKeyChange={setCustomGeminiKey}
             onStart={handleStartSession}

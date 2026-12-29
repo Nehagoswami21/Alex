@@ -207,9 +207,11 @@ export default function InterviewRoom({
             stopMic();
             const res = await onSubmitAnswer(answerRef.current);
             if (res && handsFreeRef.current) {
-              speakText(
-                `Scored ${res.overall_score} percent, grade ${res.grade}. ${res.feedback} Follow-up question: ${res.follow_up}`
-              );
+              const spokenReply =
+                language === 'ja'
+                  ? `評価スコアは${res.overall_score}パーセント、ランク${res.grade}です。${res.feedback} 続いて、追加のご質問です。${res.follow_up}`
+                  : `Thank you. Score ${res.overall_score} percent, grade ${res.grade}. ${res.feedback} Follow-up question: ${res.follow_up}`;
+              speakText(spokenReply);
             }
           }, 2400);
         }

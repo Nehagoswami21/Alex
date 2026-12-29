@@ -167,4 +167,26 @@ describe('Alex v2 End-to-End Interview Studio', () => {
       expect(screen.getByRole('button', { name: /Load Demo Data/i })).toBeInTheDocument();
     });
   });
+
+  test('limits interview language strictly to English and Japanese and gives honest polite feedback', async () => {
+    render(<App />);
+
+    const langGroup = await screen.findByRole('group', { name: /Select interview language/i });
+    expect(langGroup.querySelectorAll('button').length).toBe(2);
+
+    fireEvent.click(screen.getByRole('button', { name: /日本語 \(Keigo\)/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Start Interview Session/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/冪等なREST API設計/i)).toBeInTheDocument();
+    });
+
+    const box = screen.getByPlaceholderText(/Explain your architecture/i);
+    fireEvent.change(box, { target: { value: 'Not sure.' } });
+    fireEvent.click(screen.getByRole('button', { name: /Evaluate Answer/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/率直に申し上げて/i)).toBeInTheDocument();
+    });
+  });
 });

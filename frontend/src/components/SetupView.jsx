@@ -7,6 +7,7 @@ import {
   Cpu,
   FileUp,
   KeyRound,
+  Languages,
   Layers,
   ShieldCheck,
   Sparkles,
@@ -19,6 +20,8 @@ import { extractTextFromResumeFile, parseResumeProfile } from '../utils/resumePa
 export default function SetupView({
   config,
   onChange,
+  language,
+  onLanguageChange,
   customGeminiKey,
   onKeyChange,
   onStart,
@@ -282,6 +285,41 @@ export default function SetupView({
                   </button>
                 ))}
               </div>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/10 pt-4">
+            <div>
+              <span className="flex items-center gap-1.5 text-xs font-medium text-slate-300">
+                <Languages className="h-3.5 w-3.5 text-sky-400" />
+                Interview Language (2 Languages Supported)
+              </span>
+              <p className="mt-0.5 text-[10px] text-slate-400">
+                Polite &amp; professional tone with honest, constructive rubric feedback
+              </p>
+            </div>
+            <div
+              role="group"
+              aria-label="Select interview language"
+              className="flex items-center gap-1 rounded-xl border border-white/10 bg-white/[0.04] p-1"
+            >
+              {[
+                { id: 'en', label: 'English' },
+                { id: 'ja', label: '日本語 (Keigo)' },
+              ].map((lang) => (
+                <button
+                  key={lang.id}
+                  type="button"
+                  onClick={() => onLanguageChange(lang.id)}
+                  className={`rounded-lg px-3 py-1.5 text-xs font-medium transition ${
+                    language === lang.id
+                      ? 'bg-sky-500/25 text-sky-200 ring-1 ring-sky-400/50'
+                      : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  {lang.label}
+                </button>
+              ))}
             </div>
           </div>
         </section>

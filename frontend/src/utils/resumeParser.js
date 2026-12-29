@@ -215,8 +215,8 @@ export function generateResumeQuestions(rawResumeText, parsedProfile, options = 
     id: 'res-walkthrough-1',
     track: profile.inferred_track || 'backend',
     difficulty: 'entry',
-    prompt: `To kick off the interview, walk me through "${project1}" from your resume. What problem were you solving, what did you personally build end-to-end (${skillSummary}), and what broke first when you tested it?`,
-    prompt_ja: `履歴書にある「${project1}」について教えてください。どの課題を解決し、ご自身でどこまで実装し、テスト・公開時に最初に起きた問題は何でしたか？`,
+    prompt: `Thank you for joining today. To begin, could you kindly walk me through "${project1}" from your resume? What problem were you addressing, which parts did you own end-to-end (${skillSummary}), and what initial technical challenge or defect did you resolve?`,
+    prompt_ja: `本日はお時間をいただきありがとうございます。まず、ご履歴書の「${project1}」についてご説明いただけますでしょうか。どのような課題を解決し、ご自身でどこまで実装されたか（${skillSummary}）、また開発・テスト時に直面した課題と解決策をお聞かせください。`,
     hint: `Start with a 2-sentence problem overview, explain your exact data/API flow using ${skillSummary}, and highlight 1 real bug or bottleneck you fixed.`,
     code_snippet: `Resume Focus: ${project1}\nDetected Stack: ${skillSummary}`,
     concepts: [
