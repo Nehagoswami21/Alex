@@ -104,35 +104,56 @@ function extractCandidateName(rawText) {
 function extractProjectsAndExperience(rawText) {
   const normalized = (rawText || '')
     .replace(/\r/g, '\n')
-    .replace(/[•▪◦]/g, '\n')
-    .replace(/\.\s+(?=[A-Z])/g, '\n');
+    .replace(/[•▪◦]/g, '\n');
 
   const lines = normalized
     .split('\n')
     .map((l) => l.trim())
-    .filter((l) => l.length >= 12 && l.length <= 180);
+    .filter((l) => l.length >= 6 && l.length <= 180);
 
-  const projectHints = /(built|developed|designed|created|engineered|intern|platform|portal|suite|dashboard|engine|tracker|analysis|chatbot|assistant|alarm|project)/i;
-  const noiseHints = /^(@|http|email|phone|mobile|b\.tech|m\.tech|cgpa|university|college|declaration|hobbies|languages known|familiar with|seeking|passionate|summary|objective|technical skills|certifications)/i;
+  const projectHints = /(built|developed|designed|created|engineered|intern|platform|portal|suite|dashboard|engine|tracker|analysis|chatbot|assistant|alarm|cognisuite|megan)/i;
+  const noiseHints = /^(@|http|email|phone|mobile|b\.tech|m\.tech|cgpa|university|college|declaration|hobbies|languages known|familiar with|seeking|passionate|summary|objective|technical skills|certifications|programming|solved \d+)/i;
+  const summaryPhrases = /(through internships and projects|problem-solving|entry-level|hands-on experience)/i;
 
-  const picked = [];
+  const pickedSection = [];
+  const pickedFallback = [];
   const seen = new Set();
+  let sectionMode = 'other';
 
   for (const line of lines) {
-    if (noiseHints.test(line)) continue;
-    if (!projectHints.test(line)) continue;
-
-    // Take crisp title/clause before long dashes or parens if short enough
-    const concise = line.replace(/\s+/g, ' ').replace(/^[-–—*:\d.)\s]+/, '').trim();
-    const key = concise.slice(0, 35).toLowerCase();
-    if (!seen.has(key) && concise.length >= 12) {
-      seen.add(key);
-      picked.push(concise.length > 95 ? `${concise.slice(0, 92).trim()}...` : concise);
+    if (line.length <= 40 && /\b(projects?|experience|internships?)\b/i.test(line)) {
+      sectionMode = 'target';
+      continue;
     }
-    if (picked.length >= 4) break;
+    if (
+      line.length <= 40 &&
+      /\b(summary|profile|objective|education|certifications?|skills|achievements?|languages)\b/i.test(
+        line
+      )
+    ) {
+      sectionMode = 'skip';
+      continue;
+    }
+
+    if (sectionMode === 'skip') continue;
+    if (noiseHints.test(line) || summaryPhrases.test(line)) continue;
+
+    const concise = line.replace(/\s+/g, ' ').replace(/^[-–—*:\d.)\s]+/, '').trim();
+    if (/^[a-z]/.test(concise) || concise.length < 10) continue;
+
+    const isProjectLine = projectHints.test(concise) || (sectionMode === 'target' && /[A-Z][a-z]+/.test(concise));
+    if (!isProjectLine) continue;
+
+    const key = concise.slice(0, 35).toLowerCase();
+    if (!seen.has(key)) {
+      seen.add(key);
+      const formatted = concise.length > 95 ? `${concise.slice(0, 92).trim()}...` : concise;
+      if (sectionMode === 'target') pickedSection.push(formatted);
+      else pickedFallback.push(formatted);
+    }
   }
 
-  return picked;
+  return [...pickedSection, ...pickedFallback].slice(0, 4);
 }
 
 export function parseResumeProfile(rawText) {
