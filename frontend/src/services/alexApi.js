@@ -1,13 +1,64 @@
-import { QUESTION_BANK } from '../data/questions';
+import { QUESTION_BANK, TRACKS } from '../data/questions';
 
-const API_URL = import.meta.env?.VITE_API_URL || '';
-const HISTORY_KEY = 'alex_interview_history';
+const API_BASE = (import.meta.env?.VITE_API_URL || '').replace(/\/$/, '');
+const SESSIONS_KEY = 'alex_sessions_v2';
 
 const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-const evaluateDeterministic = (question, answerText) => {
-  const text = (answerText || '').trim();
-  const lower = text.toLowerCase();
+export function computeVerdict(avgScore) {
+  if (avgScore >= 85) return 'Strong Hire';
+  if (avgScore >= 72) return 'Hire';
+  if (avgScore >= 58) return 'Lean Hire';
+  return 'Needs Practice';
+}
+
+export function getAllQuestionsFlat() {
+  return Object.values(QUESTION_BANK).flat();
+}
+
+export function selectQuestionsLocally({
+  track = 'backend',
+  difficulty = 'all',
+  question_count = 5,
+  job_description = '',
+  resume_text = '',
+  focus_concepts = [],
+} = {}) {
+  let pool =
+    track === 'all' || !QUESTION_BANK[track]
+      ? getAllQuestionsFlat()
+      : [...QUESTION_BANK[track]];
+
+  if (difficulty && difficulty !== 'all') {
+    const exact = pool.filter((q) => q.difficulty === difficulty);
+    if (exact.length >= Math.min(question_count, 2)) {
+      pool = exact;
+    } else if (exact.length) {
+      const rest = pool.filter((q) => q.difficulty !== difficulty);
+      pool = [...exact, ...rest];
+    }
+  }
+
+  const contextLower = `${job_description || ''} ${resume_text || ''}`.toLowerCase();
+  const focusSet = (focus_concepts || []).map((c) => c.toLowerCase());
+
+  if (contextLower.trim() || focusSet.length) {
+    pool.sort((a, b) => {
+      const score = (q) => {
+        const focusHits = q.concepts.filter((c) => focusSet.includes(c.toLowerCase())).length * 3;
+        const ctxHits = q.concepts.filter((c) => contextLower.includes(c.toLowerCase())).length;
+        return focusHits + ctxHits;
+      };
+      return score(b) - score(a);
+    });
+  }
+
+  return pool.slice(0, Math.max(1, Math.min(Number(question_count) || 5, pool.length)));
+}
+
+export function evaluateDeterministic(question, answerText, codeNotes = '') {
+  const combined = `${answerText || ''}\n${codeNotes || ''}`.trim();
+  const lower = combined.toLowerCase();
   const concepts = question.concepts || [];
 
   const matched = concepts.filter((c) =>
@@ -15,24 +66,25 @@ const evaluateDeterministic = (question, answerText) => {
   );
   const missed = concepts.filter((c) => !matched.includes(c));
 
-  const words = (text.match(/\b\w+\b/g) || []).length;
+  const words = (combined.match(/\b\w+\b/g) || []).length;
   const coverage = concepts.length ? matched.length / concepts.length : 0.5;
 
   const accuracy_score = Math.min(100, Math.max(20, Math.round(25 + coverage * 75)));
-  const hasTradeoffs = /(latency|tradeoff|trade-off|scale|because|compare|ms|fail|retry)/i.test(lower);
+  const hasTradeoffs = /(latency|tradeoff|trade-off|scale|because|compare|ms|fail|retry|o\(1\)|o\(n)/i.test(lower);
   const depth_score = Math.min(
     100,
-    Math.max(25, Math.round(30 + Math.min(words, 90) * 0.55 + (hasTradeoffs ? 15 : 0)))
+    Math.max(25, Math.round(30 + Math.min(words, 95) * 0.52 + (hasTradeoffs ? 16 : 0)))
   );
-  const sentences = text.split(/[.!?]+/).filter((s) => s.trim()).length;
+  const sentences = (answerText || '').split(/[.!?]+/).filter((s) => s.trim()).length;
+  const codeBonus = (codeNotes || '').trim().length >= 20 ? 10 : 0;
   const clarity_score = Math.min(
     100,
-    Math.max(30, Math.round(40 + Math.min(sentences, 5) * 10 + (words >= 25 ? 10 : 0)))
+    Math.max(30, Math.round(38 + Math.min(sentences, 5) * 10 + (words >= 25 ? 10 : 0) + codeBonus))
   );
-  const hasEdges = /(error|timeout|fallback|401|403|429|concurrent|duplicate|edge|security)/i.test(lower);
+  const hasEdges = /(error|timeout|fallback|401|403|429|concurrent|duplicate|edge|security|dead-letter|dlq|lock)/i.test(lower);
   const edge_cases_score = Math.min(
     100,
-    Math.max(20, Math.round(35 + coverage * 40 + (hasEdges ? 25 : 0)))
+    Math.max(20, Math.round(34 + coverage * 40 + (hasEdges ? 26 : 0)))
   );
 
   const overall_score = Math.round(
@@ -41,12 +93,17 @@ const evaluateDeterministic = (question, answerText) => {
   const grade = overall_score >= 90 ? 'S' : overall_score >= 80 ? 'A' : overall_score >= 65 ? 'B' : 'C';
 
   let feedback;
-  if (overall_score >= 80) {
-    feedback = 'Strong engineering answer covering core mechanisms, trade-offs, and production safeguards.';
-  } else if (overall_score >= 60) {
-    feedback = `Solid foundation. To reach senior-level depth, explicitly discuss ${missed.slice(0, 3).join(', ') || 'edge cases and failure modes'}.`;
+  if (overall_score >= 82) {
+    feedback =
+      'Strong production-grade answer covering core mechanics, architectural trade-offs, and failure handling.';
+  } else if (overall_score >= 62) {
+    feedback = `Solid structure. To elevate to Senior-bar depth, explicitly explain ${
+      missed.slice(0, 3).join(', ') || 'failure recovery and scaling constraints'
+    }.`;
   } else {
-    feedback = `Brief answer—expand with concrete architecture details and mention ${missed.slice(0, 4).join(', ') || 'core implementation concepts'}.`;
+    feedback = `Concise draft—expand on concrete implementation details and address ${
+      missed.slice(0, 4).join(', ') || 'key system mechanisms'
+    }.`;
   }
 
   return {
@@ -63,55 +120,190 @@ const evaluateDeterministic = (question, answerText) => {
     follow_up: question.follow_up,
     source: 'Alex Local Rubric Engine (Free Offline Mode)',
   };
-};
+}
+
+function readLocalSessions() {
+  try {
+    const raw = localStorage.getItem(SESSIONS_KEY);
+    return raw ? JSON.parse(raw) : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeLocalSessions(list) {
+  try {
+    localStorage.setItem(SESSIONS_KEY, JSON.stringify(list.slice(0, 30)));
+  } catch {
+    // Ignore storage quota issues
+  }
+}
+
+function buildLocalReport(session) {
+  const answers = session.answers || [];
+  const count = answers.length;
+  const avg = (key) => (count ? Math.round(answers.reduce((acc, a) => acc + (a[key] || 0), 0) / count) : 0);
+  const average_score = avg('overall_score');
+  const axes = {
+    accuracy_score: avg('accuracy_score'),
+    depth_score: avg('depth_score'),
+    clarity_score: avg('clarity_score'),
+    edge_cases_score: avg('edge_cases_score'),
+  };
+
+  const weakMap = new Map();
+  for (const a of answers) {
+    for (const c of a.missed_concepts || []) {
+      weakMap.set(c, (weakMap.get(c) || 0) + 1);
+    }
+  }
+  const weak_topics = [...weakMap.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 8)
+    .map(([concept, mentions]) => ({ concept, mentions }));
+
+  const verdict = count ? computeVerdict(average_score) : 'In Progress';
+  const trackLabel = TRACKS.find((t) => t.id === session.track)?.short || session.track;
+  const summary = count
+    ? `Completed ${count}/${session.questions.length} prompts in ${trackLabel} (${average_score}% composite · ${verdict}).`
+    : 'Session started—submit answers to generate your engineering report card.';
+
+  return {
+    session: {
+      id: session.id,
+      candidate_name: session.candidate_name,
+      role_title: session.role_title,
+      track: session.track,
+      difficulty: session.difficulty,
+      language: session.language,
+      question_count: session.question_count,
+      status: session.status,
+      created_at: session.created_at,
+    },
+    questions: session.questions,
+    answers,
+    average_score,
+    axes,
+    weak_topics,
+    verdict,
+    summary,
+  };
+}
+
+let backendReachableCache = null;
+
+async function isBackendAvailable() {
+  if (import.meta.env?.MODE === 'test' && !API_BASE) {
+    return false;
+  }
+  if (backendReachableCache !== null) return backendReachableCache;
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 1400);
+    const res = await fetch(`${API_BASE}/health`, { signal: controller.signal });
+    clearTimeout(timer);
+    if (!res.ok) {
+      backendReachableCache = false;
+      return false;
+    }
+    const data = await res.json();
+    backendReachableCache = Boolean(data?.status === 'ok' && data?.total_questions);
+    return backendReachableCache;
+  } catch {
+    backendReachableCache = false;
+    return false;
+  }
+}
 
 export const alexApi = {
-  getQuestions(track, difficulty = 'all', jd = '') {
-    let pool = [...(QUESTION_BANK[track] || QUESTION_BANK.backend)];
-    if (difficulty && difficulty !== 'all') {
-      const filtered = pool.filter((q) => q.difficulty === difficulty);
-      if (filtered.length) pool = filtered;
-    }
-    const jdLower = (jd || '').toLowerCase();
-    if (jdLower) {
-      pool.sort((a, b) => {
-        const scoreA = a.concepts.filter((c) => jdLower.includes(c)).length;
-        const scoreB = b.concepts.filter((c) => jdLower.includes(c)).length;
-        return scoreB - scoreA;
-      });
-    }
-    return pool;
+  async checkHealth() {
+    backendReachableCache = null;
+    const online = await isBackendAvailable();
+    return online
+      ? { connected: true, mode: 'FastAPI + SQLite' }
+      : { connected: false, mode: 'Offline Engine' };
   },
 
-  async evaluateAnswer(question, answerText, customGeminiKey = '') {
-    const cleanKey = (customGeminiKey || '').trim();
-    if (API_URL) {
+  async createSession(payload) {
+    const normalized = {
+      candidate_name: (payload.candidate_name || 'Candidate').trim() || 'Candidate',
+      role_title: (payload.role_title || 'Software Engineer').trim() || 'Software Engineer',
+      track: payload.track || 'backend',
+      difficulty: payload.difficulty || 'all',
+      language: payload.language || 'en',
+      question_count: Number(payload.question_count) || 5,
+      job_description: payload.job_description || '',
+      resume_text: payload.resume_text || '',
+      focus_concepts: payload.focus_concepts || [],
+    };
+
+    if (await isBackendAvailable()) {
       try {
-        const sRes = await fetch(`${API_URL}/api/sessions`, {
+        const res = await fetch(`${API_BASE}/api/sessions`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ track: 'backend', difficulty: 'all' }),
+          body: JSON.stringify(normalized),
         });
-        if (sRes.ok) {
-          const { session_id } = await sRes.json();
-          const aRes = await fetch(`${API_URL}/api/sessions/${session_id}/answer`, {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              ...(cleanKey ? { 'x-gemini-api-key': cleanKey } : {}),
-            },
-            body: JSON.stringify({ question_id: question.id, answer_text: answerText }),
-          });
-          if (aRes.ok) return await aRes.json();
+        if (res.ok) {
+          const data = await res.json();
+          return {
+            ...data,
+            id: data.session_id,
+            source_mode: 'backend',
+            answers: [],
+            created_at: new Date().toISOString(),
+          };
         }
       } catch {
-        // Fall through to browser mode cleanly
+        // Fallback to local engine seamlessly
       }
     }
 
+    const questions = selectQuestionsLocally(normalized);
+    const id = `local-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+    const session = {
+      id,
+      session_id: id,
+      ...normalized,
+      question_count: questions.length,
+      status: 'in_progress',
+      questions,
+      answers: [],
+      source_mode: 'local',
+      created_at: new Date().toISOString(),
+    };
+    writeLocalSessions([session, ...readLocalSessions()]);
+    return session;
+  },
+
+  async submitAnswer(session, { question, answer_text, code_notes = '', customGeminiKey = '' }) {
+    const cleanKey = (customGeminiKey || '').trim();
+
+    if (session?.source_mode === 'backend') {
+      const res = await fetch(`${API_BASE}/api/sessions/${session.session_id}/answer`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(cleanKey ? { 'x-gemini-api-key': cleanKey } : {}),
+        },
+        body: JSON.stringify({
+          question_id: question.id,
+          answer_text,
+          code_notes,
+        }),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.detail || `Backend evaluation failed (HTTP ${res.status})`);
+      }
+      return await res.json();
+    }
+
+    let result;
     if (cleanKey && !cleanKey.startsWith('your_')) {
-      const url = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent';
-      const prompt = `Evaluate this engineering interview response strictly and return ONLY JSON with overall_score, accuracy_score, depth_score, clarity_score, edge_cases_score (0-100), feedback (2 sentences), follow_up (1 question).\nQuestion: ${question.prompt}\nAnswer: ${answerText}`;
+      const url =
+        'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent';
+      const prompt = `Evaluate this engineering interview response strictly and return ONLY JSON with keys overall_score, accuracy_score, depth_score, clarity_score, edge_cases_score (0-100 ints), feedback (2 sentences), follow_up (1 question).\nQuestion: ${question.prompt}\nAnswer: ${answer_text}\nCode/Design Notes: ${code_notes || 'None'}`;
       const resp = await fetch(url, {
         method: 'POST',
         headers: {
@@ -120,24 +312,26 @@ export const alexApi = {
         },
         body: JSON.stringify({
           contents: [{ parts: [{ text: prompt }] }],
-          generationConfig: { responseMimeType: 'application/json', temperature: 0.3 },
+          generationConfig: { responseMimeType: 'application/json', temperature: 0.25 },
         }),
       });
       if (!resp.ok) {
         if (resp.status === 401 || resp.status === 403) {
-          throw new Error(`Invalid or unauthorized Gemini key (HTTP ${resp.status}). Switch to Local Offline Mode below.`);
+          throw new Error(
+            `Invalid or unauthorized Gemini key (HTTP ${resp.status}). Switch to Free Offline Mode below.`
+          );
         }
         if (resp.status === 429) {
-          throw new Error('Gemini API rate limit reached (HTTP 429). Switch to Local Offline Mode below.');
+          throw new Error('Gemini API rate limit reached (HTTP 429). Switch to Free Offline Mode below.');
         }
-        throw new Error(`Gemini Cloud AI failed (HTTP ${resp.status}). Switch to Local Offline Mode below.`);
+        throw new Error(`Gemini Cloud AI error (HTTP ${resp.status}). Switch to Free Offline Mode below.`);
       }
       const body = await resp.json();
       const raw = body?.candidates?.[0]?.content?.parts?.[0]?.text || '{}';
       const parsed = JSON.parse(raw.trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, ''));
-      const base = evaluateDeterministic(question, answerText);
+      const base = evaluateDeterministic(question, answer_text, code_notes);
       const overall = Number(parsed.overall_score ?? base.overall_score);
-      return {
+      result = {
         ...base,
         overall_score: overall,
         grade: overall >= 90 ? 'S' : overall >= 80 ? 'A' : overall >= 65 ? 'B' : 'C',
@@ -149,32 +343,181 @@ export const alexApi = {
         follow_up: parsed.follow_up || base.follow_up,
         source: 'Gemini 2.5 Flash Rubric',
       };
+    } else {
+      result = evaluateDeterministic(question, answer_text, code_notes);
     }
 
-    return evaluateDeterministic(question, answerText);
-  },
+    const answerEntry = {
+      question_id: question.id,
+      question_prompt: question.prompt,
+      answer_text,
+      code_notes,
+      ...result,
+      created_at: new Date().toISOString(),
+    };
 
-  loadHistory() {
-    try {
-      const raw = localStorage.getItem(HISTORY_KEY);
-      return raw ? JSON.parse(raw) : [];
-    } catch {
-      return [];
+    const sessions = readLocalSessions();
+    const idx = sessions.findIndex((s) => s.id === session.session_id);
+    if (idx !== -1) {
+      const existing = sessions[idx].answers || [];
+      const qIdx = existing.findIndex((a) => a.question_id === question.id);
+      if (qIdx !== -1) existing[qIdx] = answerEntry;
+      else existing.push(answerEntry);
+      sessions[idx] = { ...sessions[idx], answers: existing };
+      writeLocalSessions(sessions);
     }
+
+    return result;
   },
 
-  saveHistoryItem(item) {
-    const list = [item, ...this.loadHistory()].slice(0, 20);
-    try {
-      localStorage.setItem(HISTORY_KEY, JSON.stringify(list));
-    } catch {
-      // Ignore storage errors
+  async completeSession(session) {
+    if (session?.source_mode === 'backend') {
+      const res = await fetch(`${API_BASE}/api/sessions/${session.session_id}/complete`, {
+        method: 'POST',
+      });
+      if (res.ok) return await res.json();
     }
-    return list;
+
+    const sessions = readLocalSessions();
+    const idx = sessions.findIndex((s) => s.id === session.session_id);
+    if (idx !== -1) {
+      sessions[idx] = { ...sessions[idx], status: 'completed' };
+      writeLocalSessions(sessions);
+      return buildLocalReport(sessions[idx]);
+    }
+    return buildLocalReport({ ...session, status: 'completed' });
   },
 
-  clearHistory() {
-    localStorage.removeItem(HISTORY_KEY);
-    return [];
+  async getSessionReport(sessionId) {
+    if (!String(sessionId).startsWith('local-') && (await isBackendAvailable())) {
+      const res = await fetch(`${API_BASE}/api/sessions/${sessionId}`);
+      if (res.ok) return await res.json();
+    }
+    const found = readLocalSessions().find((s) => s.id === sessionId);
+    return found ? buildLocalReport(found) : null;
+  },
+
+  async listSessions() {
+    const local = readLocalSessions().map((s) => {
+      const answers = s.answers || [];
+      const avg = answers.length
+        ? Math.round(answers.reduce((acc, a) => acc + (a.overall_score || 0), 0) / answers.length)
+        : 0;
+      return {
+        id: s.id,
+        candidate_name: s.candidate_name,
+        role_title: s.role_title,
+        track: s.track,
+        difficulty: s.difficulty,
+        language: s.language,
+        question_count: s.question_count,
+        status: s.status,
+        created_at: s.created_at,
+        answer_count: answers.length,
+        avg_score: avg,
+      };
+    });
+
+    if (await isBackendAvailable()) {
+      try {
+        const res = await fetch(`${API_BASE}/api/sessions`);
+        if (res.ok) {
+          const remote = await res.json();
+          const ids = new Set(remote.map((r) => r.id));
+          return [...remote, ...local.filter((l) => !ids.has(l.id))];
+        }
+      } catch {
+        // Ignore and return local
+      }
+    }
+    return local;
+  },
+
+  async deleteSession(sessionId) {
+    if (!String(sessionId).startsWith('local-') && (await isBackendAvailable())) {
+      await fetch(`${API_BASE}/api/sessions/${sessionId}`, { method: 'DELETE' }).catch(() => {});
+    }
+    const filtered = readLocalSessions().filter((s) => s.id !== sessionId);
+    writeLocalSessions(filtered);
+    return this.listSessions();
+  },
+
+  async getAnalytics() {
+    if (await isBackendAvailable()) {
+      try {
+        const res = await fetch(`${API_BASE}/api/analytics`);
+        if (res.ok) return await res.json();
+      } catch {
+        // Fall back locally
+      }
+    }
+
+    const sessions = readLocalSessions();
+    const allAnswers = sessions.flatMap((s) => s.answers || []);
+    const count = allAnswers.length;
+    const avg = (key) =>
+      count ? Math.round((allAnswers.reduce((acc, a) => acc + (a[key] || 0), 0) / count) * 10) / 10 : 0;
+
+    return {
+      sessions: sessions.length,
+      answers: count,
+      avg_score: avg('overall_score'),
+      avg_accuracy: avg('accuracy_score'),
+      avg_depth: avg('depth_score'),
+      avg_clarity: avg('clarity_score'),
+      avg_edge_cases: avg('edge_cases_score'),
+    };
+  },
+
+  exportReportMarkdown(report) {
+    if (!report) return;
+    const lines = [
+      `# Alex Interview Report Card — ${report.session.candidate_name}`,
+      `- **Role:** ${report.session.role_title}`,
+      `- **Track:** ${report.session.track} | **Difficulty:** ${report.session.difficulty}`,
+      `- **Verdict:** ${report.verdict} (${report.average_score}%)`,
+      `- **Date:** ${new Date(report.session.created_at).toLocaleString()}`,
+      '',
+      '## 4-Axis Rubric Scores',
+      `- Concept Accuracy: ${report.axes.accuracy_score}%`,
+      `- Depth & Trade-offs: ${report.axes.depth_score}%`,
+      `- Structure & Clarity: ${report.axes.clarity_score}%`,
+      `- Edge Cases & Ops: ${report.axes.edge_cases_score}%`,
+      '',
+      '## Weak Concepts Study Plan',
+      report.weak_topics.length
+        ? report.weak_topics.map((w) => `- \`${w.concept}\` (missed ${w.mentions}x)`).join('\n')
+        : '- No critical weak concepts detected.',
+      '',
+      '## Q&A Transcript',
+      ...report.answers.flatMap((a, i) => [
+        `### Q${i + 1}: ${a.question_prompt}`,
+        `- **Score:** ${a.overall_score}% (Grade ${a.grade}) — *${a.source}*`,
+        `- **Response:** ${a.answer_text}`,
+        ...(a.code_notes ? [`- **Code / Design Notes:**\n\`\`\`\n${a.code_notes}\n\`\`\``] : []),
+        `- **Feedback:** ${a.feedback}`,
+        `- **Follow-up Probe:** ${a.follow_up}`,
+        '',
+      ]),
+    ];
+
+    const blob = new Blob([lines.join('\n')], { type: 'text/markdown;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `alex-report-${report.session.id}.md`;
+    a.click();
+    URL.revokeObjectURL(url);
+  },
+
+  exportReportJson(report) {
+    if (!report) return;
+    const blob = new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `alex-report-${report.session.id}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
   },
 };

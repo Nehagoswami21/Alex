@@ -1,23 +1,72 @@
-import { describe, it, expect } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import React from 'react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { beforeEach, describe, expect, test } from 'vitest';
 import App from '../App';
 
-describe('Alex Interview Studio', () => {
-  it('renders offline interview studio and evaluates an answer', async () => {
+describe('Alex v2 End-to-End Interview Studio', () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  test('completes full lifecycle from Setup -> Interview Room -> Rubric Eval -> Report Card -> Analytics', async () => {
     render(<App />);
-    expect(screen.getByText(/Alex — AI Technical Interview/i)).toBeInTheDocument();
-    expect(screen.getByText(/100% Local Offline Mode/i)).toBeInTheDocument();
 
-    const textarea = screen.getByPlaceholderText(/Structure your answer/i);
-    fireEvent.change(textarea, {
-      target: {
-        value:
-          'We use an idempotency key header with a unique constraint inside a database transaction so duplicate HTTP retries return safely without errors.',
-      },
+    expect(screen.getByText(/Configure Your Engineering Interview/i)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Load Sample Profile/i }));
+    fireEvent.click(screen.getByRole('button', { name: /3 Qs/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Start Interview Session/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/Prompt 1 of 3/i)).toBeInTheDocument();
     });
-    fireEvent.click(screen.getByRole('button', { name: /Evaluate Answer/i }));
 
-    expect(await screen.findByText(/4-Axis Engineering Rubric/i)).toBeInTheDocument();
-    expect(screen.getByText(/Concept Accuracy/i)).toBeInTheDocument();
+    const evalBtn = screen.getByRole('button', { name: /Evaluate Answer/i });
+    expect(evalBtn).toBeDisabled();
+
+    fireEvent.click(screen.getByRole('button', { name: /Insert Sample/i }));
+    expect(evalBtn).not.toBeDisabled();
+
+    fireEvent.click(screen.getByRole('button', { name: /Code \/ Design Notes/i }));
+    const codeBox = screen.getByPlaceholderText(/Write pseudocode, SQL indexes/i);
+    fireEvent.change(codeBox, {
+      target: { value: 'UNIQUE INDEX idx_idempotency_key ON payments(key);' },
+    });
+
+    fireEvent.click(evalBtn);
+
+    await waitFor(() => {
+      expect(screen.getByText(/Evaluated/i)).toBeInTheDocument();
+      expect(screen.getByText(/Concept Accuracy/i)).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /Finish & View Report/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/Final Engineering Report Card/i)).toBeInTheDocument();
+      expect(screen.getByLabelText(/4-Axis Engineering Rubric Radar Chart/i)).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /Analytics/i }));
+    await waitFor(() => {
+      expect(screen.getByText(/Session History/i)).toBeInTheDocument();
+      expect(screen.getByText(/Neha Giri Goswami/i)).toBeInTheDocument();
+    });
+  });
+
+  test('switches prompt language between English and Japanese in Setup and Interview Room', async () => {
+    render(<App />);
+
+    const langBtn = await screen.findByTitle('Switch Interview Prompt & Speech Language');
+    expect(langBtn).toHaveTextContent('EN');
+
+    fireEvent.click(langBtn);
+    expect(langBtn).toHaveTextContent('日本語');
+
+    fireEvent.click(screen.getByRole('button', { name: /Start Interview Session/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/冪等なREST API設計/i)).toBeInTheDocument();
+    });
   });
 });

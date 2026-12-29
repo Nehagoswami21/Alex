@@ -1,15 +1,15 @@
-# Alex — AI Technical Interview & Speaking Studio
+# Alex v2 — AI Technical Interview & Speaking Studio
 
-> Offline-first bilingual (EN / 日本語) mock technical interviewer featuring a 4-axis engineering rubric evaluator, JD-aware question prioritization, Web Speech voice practice, FastAPI + SQLite backend, and standalone React + Vite studio.
+> Full-stack end-to-end mock technical interview platform featuring a 4-stage workflow (**Setup -> Live Interview Room -> Executive Report Card -> Session Analytics**), bilingual (`EN` / `日本語`) Web Speech practice, 18 curated questions across 5 domains, a 4-axis engineering rubric evaluator, and FastAPI + SQLite persistence with zero-cost offline fallback.
 
 ---
 
-## Key Engineering Features
+## Architecture & End-to-End Flow
 
-- **4-Axis Engineering Rubric Evaluator** — Scores answers across *Concept Accuracy*, *Depth & Trade-offs*, *Structure & Clarity*, and *Edge Cases & Ops*, listing covered concepts (`✓`), missing concepts (`+`), reference senior answers, and follow-up probes.
-- **100% Free Offline Mode + Optional Gemini 2.5 Flash** — Runs zero-cost locally inside the browser or FastAPI backend; optional Gemini key is passed strictly via the `x-goog-api-key` HTTP header (never URL query strings) with explicit `401`/`403`/`429` error recovery.
-- **Bilingual Web Speech Studio (`EN` / `日本語`)** — Reads prompts aloud via `speechSynthesis` (`en-US` / `ja-JP`) and supports hands-free voice answers via `SpeechRecognition`.
-- **Session Persistence & CI/CD** — SQLite session & analytics storage (`backend/app/database.py`), `localStorage` offline persistence, Docker Compose support, `pytest`, `ESLint`, and `Vitest` in GitHub Actions.
+1. **Setup Stage** — Configure Candidate Name, Target Role, Domain Track (`Full Loop`, `Backend`, `Full-Stack`, `System Design`, `AI / ML`, `DSA & Code`), Difficulty, Question Count (`3 | 5 | 8`), Round Timer (`Off | 15m | 30m`), Resume/JD alignment hints, and optional header-only Gemini 2.5 Flash key (`x-goog-api-key`).
+2. **Interview Room** — Distraction-free live interview workbench with clickable question stepper, optional countdown timer, pulsing AI Orb, `speechSynthesis` audio playback (`en-US` / `ja-JP`), live voice dictation (`SpeechRecognition`), collapsible hints & prompt code context, dual-tab **Response + Code/Design Scratchpad**, and real-time 4-axis scoring.
+3. **Executive Report Card** — Computes hiring verdict (`Strong Hire | Hire | Lean Hire | Needs Practice`), renders a **4-Axis Competency Radar Chart** (`Concept Accuracy`, `Depth & Trade-offs`, `Structure & Clarity`, `Edge Cases & Ops`), builds a targeted **Weak Concepts Study Plan** with one-click `"Practice Weak Topics"` re-drills, displays an expandable Q&A transcript, and exports `.md` or `.json`.
+4. **Analytics & History** — Tracks completed and in-progress rounds across FastAPI + SQLite (`GET /api/sessions`, `DELETE /api/sessions/{id}`, `GET /api/analytics`) or client `localStorage` seamlessly when hosted statically.
 
 ---
 
@@ -18,9 +18,21 @@
 | Layer | Technology |
 |-------|-----------|
 | Frontend | React 18, Vite, Tailwind CSS, Lucide Icons, Web Speech API |
-| Backend | Python 3.11, FastAPI, SQLite, Pydantic v2, Uvicorn |
+| Backend | Python 3.11, FastAPI, SQLite (foreign keys + cascade delete), Pydantic v2, Uvicorn |
 | Testing & CI | `pytest`, `Vitest`, `@testing-library/react`, `ESLint`, GitHub Actions |
 | Containers | Docker & `docker-compose.yml` |
+
+---
+
+## Backend API Endpoints
+
+- `GET /health` — Service health, supported tracks, and question bank count
+- `GET /api/questions?track=&difficulty=` — Query curated prompt catalog
+- `POST /api/sessions` — Create tailored interview session in SQLite
+- `POST /api/sessions/{session_id}/answer` — Evaluate answer + `code_notes` with upsert persistence
+- `POST /api/sessions/{session_id}/complete` — Finalize session & return 4-axis verdict report card
+- `GET /api/sessions` / `GET /api/sessions/{session_id}` / `DELETE /api/sessions/{session_id}` — Session history & CRUD
+- `GET /api/analytics` — Longitudinal aggregate metrics across evaluated answers
 
 ---
 
@@ -40,11 +52,11 @@ npm install
 npm run dev
 ```
 
-### Run Automated Tests
+### Run Automated Verification
 ```bash
 # Backend
 cd backend && python -m pytest tests/ -v
 
 # Frontend
-cd frontend && npm run lint && npm test -- --run && npm run build
+cd frontend && npm run lint && npm test && npm run build
 ```

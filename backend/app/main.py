@@ -5,13 +5,14 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
 from app.database import init_db, get_conn
-from app.evaluator import QUESTION_BANK, evaluate_answer, get_questions_for_session
+from app.evaluator import compute_verdict, evaluate_answer, find_question, get_questions_for_session
+from app.question_bank import QUESTION_BANK, all_questions
 
 init_db()
 
 app = FastAPI(
-    title="Alex — AI Technical Interview & Evaluation Studio",
-    version="1.0.0",
+    title="Alex — AI Technical Interview & Speaking Studio",
+    version="2.0.0",
 )
 
 app.add_middleware(
@@ -24,56 +25,80 @@ app.add_middleware(
 
 class SessionCreate(BaseModel):
     candidate_name: str = Field(default="Candidate", min_length=1, max_length=80)
+    role_title: str = Field(default="Backend / Full-Stack Engineer", max_length=100)
     track: str = Field(default="backend")
     difficulty: str = Field(default="all")
     language: str = Field(default="en")
+    question_count: int = Field(default=3, ge=1, le=10)
     job_description: str = Field(default="")
+    resume_text: str = Field(default="")
 
 
 class AnswerSubmit(BaseModel):
     question_id: str
     answer_text: str = Field(..., min_length=1)
+    code_notes: str = Field(default="")
 
 
 @app.get("/health")
 def health():
-    return {"status": "ok", "service": "alex-interview-studio", "tracks": list(QUESTION_BANK.keys())}
+    return {
+        "status": "ok",
+        "service": "alex-interview-studio",
+        "version": app.version,
+        "tracks": list(QUESTION_BANK.keys()),
+        "total_questions": len(all_questions()),
+    }
 
 
-@app.get("/api/questions/{track}")
-def list_questions(track: str, difficulty: str = "all"):
-    if track not in QUESTION_BANK:
-        raise HTTPException(status_code=404, detail="Unknown interview track")
-    return {"track": track, "questions": get_questions_for_session(track, difficulty)}
+@app.get("/api/questions")
+def list_all_questions(track: str = "all", difficulty: str = "all"):
+    return {"questions": get_questions_for_session(track, difficulty, limit=50)}
 
 
 @app.post("/api/sessions", status_code=201)
 def create_session(payload: SessionCreate):
-    track = payload.track if payload.track in QUESTION_BANK else "backend"
+    track = payload.track if (payload.track in QUESTION_BANK or payload.track == "all") else "backend"
+    questions = get_questions_for_session(
+        track,
+        payload.difficulty,
+        f"{payload.job_description}\n{payload.resume_text}",
+        limit=payload.question_count,
+    )
+    q_ids = [q["id"] for q in questions]
+
     with get_conn() as conn:
         cur = conn.execute(
             """
-            INSERT INTO interview_sessions (candidate_name, track, difficulty, language, job_description)
-            VALUES (?, ?, ?, ?, ?)
+            INSERT INTO interview_sessions (
+                candidate_name, role_title, track, difficulty, language,
+                question_count, job_description, resume_text, question_ids
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 payload.candidate_name.strip(),
+                payload.role_title.strip(),
                 track,
                 payload.difficulty,
                 payload.language,
+                len(questions),
                 payload.job_description,
+                payload.resume_text,
+                json.dumps(q_ids),
             ),
         )
         conn.commit()
         session_id = cur.lastrowid
 
-    questions = get_questions_for_session(track, payload.difficulty, payload.job_description)
     return {
         "session_id": session_id,
         "candidate_name": payload.candidate_name.strip(),
+        "role_title": payload.role_title.strip(),
         "track": track,
         "difficulty": payload.difficulty,
         "language": payload.language,
+        "status": "in_progress",
         "questions": questions,
     }
 
@@ -95,31 +120,37 @@ def submit_answer(
         result = evaluate_answer(
             payload.question_id,
             payload.answer_text,
+            code_notes=payload.code_notes,
             custom_api_key=x_gemini_api_key or "",
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
+    except RuntimeError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
 
-    questions = get_questions_for_session(session["track"])
-    q_text = next(
-        (q["prompt"] for q in questions if q["id"] == payload.question_id),
-        payload.question_id,
-    )
+    q_obj = find_question(payload.question_id)
+    q_text = q_obj["prompt"] if q_obj else payload.question_id
 
     with get_conn() as conn:
+        # Upsert answer cleanly if user re-submits for the same question in a session
+        conn.execute(
+            "DELETE FROM interview_answers WHERE session_id = ? AND question_id = ?",
+            (session_id, payload.question_id),
+        )
         conn.execute(
             """
             INSERT INTO interview_answers (
-                session_id, question_id, question_text, answer_text,
+                session_id, question_id, question_text, answer_text, code_notes,
                 overall_score, grade, accuracy_score, depth_score, clarity_score,
                 edge_cases_score, matched_concepts, missed_concepts, feedback, source
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 session_id,
                 payload.question_id,
                 q_text,
                 payload.answer_text,
+                payload.code_notes,
                 result["overall_score"],
                 result["grade"],
                 result["accuracy_score"],
@@ -137,6 +168,68 @@ def submit_answer(
     return result
 
 
+@app.post("/api/sessions/{session_id}/complete")
+def complete_session(session_id: int):
+    with get_conn() as conn:
+        session = conn.execute(
+            "SELECT * FROM interview_sessions WHERE id = ?", (session_id,)
+        ).fetchone()
+        if not session:
+            raise HTTPException(status_code=404, detail="Interview session not found")
+        conn.execute(
+            "UPDATE interview_sessions SET status = 'completed' WHERE id = ?",
+            (session_id,),
+        )
+        conn.commit()
+    return get_session_report(session_id)
+
+
+@app.get("/api/sessions/{session_id}")
+def get_session_report(session_id: int):
+    with get_conn() as conn:
+        session = conn.execute(
+            "SELECT * FROM interview_sessions WHERE id = ?", (session_id,)
+        ).fetchone()
+        if not session:
+            raise HTTPException(status_code=404, detail="Interview session not found")
+        answers = conn.execute(
+            "SELECT * FROM interview_answers WHERE session_id = ? ORDER BY id ASC",
+            (session_id,),
+        ).fetchall()
+
+    q_ids = json.loads(session["question_ids"] or "[]")
+    questions = [q for qid in q_ids if (q := find_question(qid)) is not None]
+
+    parsed_answers = []
+    missed_freq = {}
+    for row in answers:
+        matched = json.loads(row["matched_concepts"] or "[]")
+        missed = json.loads(row["missed_concepts"] or "[]")
+        for m in missed:
+            missed_freq[m] = missed_freq.get(m, 0) + 1
+        parsed_answers.append({**dict(row), "matched_concepts": matched, "missed_concepts": missed})
+
+    avg_score = round(sum(a["overall_score"] for a in parsed_answers) / len(parsed_answers), 1) if parsed_answers else 0.0
+    axes = {
+        "accuracy_score": round(sum(a["accuracy_score"] for a in parsed_answers) / len(parsed_answers), 1) if parsed_answers else 0,
+        "depth_score": round(sum(a["depth_score"] for a in parsed_answers) / len(parsed_answers), 1) if parsed_answers else 0,
+        "clarity_score": round(sum(a["clarity_score"] for a in parsed_answers) / len(parsed_answers), 1) if parsed_answers else 0,
+        "edge_cases_score": round(sum(a["edge_cases_score"] for a in parsed_answers) / len(parsed_answers), 1) if parsed_answers else 0,
+    }
+    weak_topics = [k for k, _ in sorted(missed_freq.items(), key=lambda kv: (-kv[1], kv[0]))[:6]]
+    verdict = compute_verdict(avg_score, len(parsed_answers))
+
+    return {
+        "session": {**dict(session), "question_ids": q_ids},
+        "questions": questions,
+        "answers": parsed_answers,
+        "average_score": avg_score,
+        "axes": axes,
+        "weak_topics": weak_topics,
+        **verdict,
+    }
+
+
 @app.get("/api/sessions")
 def list_sessions():
     with get_conn() as conn:
@@ -147,10 +240,19 @@ def list_sessions():
             LEFT JOIN interview_answers a ON a.session_id = s.id
             GROUP BY s.id
             ORDER BY s.id DESC
-            LIMIT 25
+            LIMIT 30
             """
         ).fetchall()
     return [dict(r) for r in rows]
+
+
+@app.delete("/api/sessions/{session_id}", status_code=204)
+def delete_session(session_id: int):
+    with get_conn() as conn:
+        cur = conn.execute("DELETE FROM interview_sessions WHERE id = ?", (session_id,))
+        conn.commit()
+        if cur.rowcount == 0:
+            raise HTTPException(status_code=404, detail="Interview session not found")
 
 
 @app.get("/api/analytics")

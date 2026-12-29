@@ -18,10 +18,15 @@ def init_db() -> None:
             CREATE TABLE IF NOT EXISTS interview_sessions (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 candidate_name TEXT NOT NULL,
+                role_title TEXT DEFAULT 'Software Engineer',
                 track TEXT NOT NULL,
                 difficulty TEXT NOT NULL,
                 language TEXT DEFAULT 'en',
+                question_count INTEGER DEFAULT 3,
                 job_description TEXT DEFAULT '',
+                resume_text TEXT DEFAULT '',
+                question_ids TEXT DEFAULT '[]',
+                status TEXT DEFAULT 'in_progress',
                 created_at TEXT DEFAULT CURRENT_TIMESTAMP
             )
             """
@@ -34,6 +39,7 @@ def init_db() -> None:
                 question_id TEXT NOT NULL,
                 question_text TEXT NOT NULL,
                 answer_text TEXT NOT NULL,
+                code_notes TEXT DEFAULT '',
                 overall_score INTEGER NOT NULL,
                 grade TEXT NOT NULL,
                 accuracy_score INTEGER NOT NULL,
@@ -45,7 +51,7 @@ def init_db() -> None:
                 feedback TEXT NOT NULL,
                 source TEXT NOT NULL,
                 created_at TEXT DEFAULT CURRENT_TIMESTAMP,
-                FOREIGN KEY (session_id) REFERENCES interview_sessions (id)
+                FOREIGN KEY (session_id) REFERENCES interview_sessions (id) ON DELETE CASCADE
             )
             """
         )
@@ -56,6 +62,7 @@ def init_db() -> None:
 def get_conn():
     conn = sqlite3.connect(get_db_path())
     conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA foreign_keys = ON")
     try:
         yield conn
     finally:
