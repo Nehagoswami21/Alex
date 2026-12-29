@@ -252,13 +252,16 @@ export function ScoreTrendAreaChart({ sessions = [] }) {
   const width = 440;
   const height = 200;
   const padX = 36;
-  const padTop = 20;
+  const plotInsetX = 22;
+  const padTop = 22;
   const padBottom = 32;
-  const chartW = width - padX * 2;
+  const chartW = width - padX - 18;
   const chartH = height - padTop - padBottom;
 
   const xFor = (idx) =>
-    ordered.length === 1 ? padX + chartW / 2 : padX + (idx / (ordered.length - 1)) * chartW;
+    ordered.length === 1
+      ? padX + chartW / 2
+      : padX + plotInsetX + (idx / (ordered.length - 1)) * (chartW - plotInsetX * 2);
   const yFor = (val) => padTop + chartH - (Math.min(100, Math.max(0, val)) / 100) * chartH;
 
   const pts = ordered.map((s, idx) => [xFor(idx), yFor(s.avg_score || 0), s]);
