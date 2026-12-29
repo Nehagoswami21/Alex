@@ -266,7 +266,7 @@ export default function SetupView({
               />
             </label>
 
-            <div className="rounded-xl border border-white/10 bg-white/[0.03] p-3">
+            <div className="space-y-2 rounded-xl border border-white/10 bg-white/[0.03] p-3">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <Camera className="h-4 w-4 text-sky-400" />
@@ -275,7 +275,7 @@ export default function SetupView({
                       AI Proctored Camera &amp; Posture Coach
                     </div>
                     <p className="text-[10px] text-slate-400">
-                      On-device posture, eye-level framing &amp; tab-focus check
+                      100% on-device framing, posture &amp; tab-focus check (never uploaded)
                     </p>
                   </div>
                 </div>
@@ -293,6 +293,17 @@ export default function SetupView({
                   {config.proctored_mode ? 'Enabled' : 'Enable'}
                 </button>
               </div>
+              {config.proctored_mode && (
+                <label className="flex items-center justify-between border-t border-white/10 pt-2 text-[11px] text-slate-300">
+                  <span>Request webcam permission automatically on start</span>
+                  <input
+                    type="checkbox"
+                    checked={Boolean(config.auto_start_camera)}
+                    onChange={(e) => updateField('auto_start_camera', e.target.checked)}
+                    className="h-3.5 w-3.5 accent-sky-500"
+                  />
+                </label>
+              )}
             </div>
 
             <div className="rounded-xl border border-white/10 bg-white/[0.03] p-3">

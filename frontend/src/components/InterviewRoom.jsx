@@ -194,6 +194,7 @@ export default function InterviewRoom({
 
       <CameraProctorPanel
         proctoredMode={Boolean(session?.proctored_mode)}
+        autoStartCamera={Boolean(session?.auto_start_camera)}
         speaking={speaking}
         telemetry={telemetry}
         onSample={onProctorSample}

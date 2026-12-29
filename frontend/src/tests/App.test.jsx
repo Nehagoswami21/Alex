@@ -23,6 +23,9 @@ describe('Alex v2 End-to-End Interview Studio', () => {
       expect(screen.getByRole('button', { name: /Turn On Camera/i })).toBeInTheDocument();
     });
 
+    fireEvent.click(screen.getByRole('button', { name: /Privacy & Safety/i }));
+    expect(screen.getByText(/Zero Recording or Cloud Upload/i)).toBeInTheDocument();
+
     const evalBtn = screen.getByRole('button', { name: /Evaluate Answer/i });
     expect(evalBtn).toBeDisabled();
 

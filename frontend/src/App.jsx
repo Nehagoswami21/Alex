@@ -15,6 +15,7 @@ const DEFAULT_CONFIG = {
   question_count: 5,
   timer_minutes: 0,
   proctored_mode: true,
+  auto_start_camera: true,
   job_description: '',
   resume_text: '',
 };
@@ -116,7 +117,10 @@ export default function App() {
       });
       proctorSamplesRef.current = [];
       setTelemetry({ tabSwitches: 0, cameraUsed: false });
-      setSession(created);
+      setSession({
+        ...created,
+        auto_start_camera: Boolean(config.proctored_mode && config.auto_start_camera),
+      });
       setCurrentIndex(0);
       setDrafts({});
       setAnswersByQuestion({});
